@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { OrbitControls, ContactShadows } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
 import { WebGLGuard } from './WebGLGuard';
+import { useIsMobileViewport } from '../../utils/webgl';
 
 export type RoomCameraPreset = 'overview' | 'bed' | 'lounge' | 'window';
 export type RoomLightingMood = 'twilight' | 'warm' | 'morning';
@@ -282,20 +283,29 @@ export function SuiteInteriorScene({
   preset,
   mood,
   transitionSignal,
+  inView = true,
 }: {
   preset: RoomCameraPreset;
   mood: RoomLightingMood;
   transitionSignal: number;
+  inView?: boolean;
 }) {
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const transitionActiveRef = useRef(true);
-  const lastSignal = useRef(transitionSignal);
+  const cleanupRef = useRef<(() => void) | null>(null);
   const [contextLost, setContextLost] = useState(false);
+  const isMobile = useIsMobileViewport();
 
-  if (lastSignal.current !== transitionSignal) {
-    lastSignal.current = transitionSignal;
+  useEffect(() => {
     transitionActiveRef.current = true;
-  }
+  }, [transitionSignal, preset]);
+
+  useEffect(() => {
+    return () => {
+      cleanupRef.current?.();
+      cleanupRef.current = null;
+    };
+  }, []);
 
   const cfg = MOOD_CONFIG[mood];
 
@@ -304,6 +314,8 @@ export function SuiteInteriorScene({
       <img
         src="/images/grand-suite.jpg"
         alt="Siree Grand Hotel interactive 3D suite fallback preview"
+        width={1280}
+        height={720}
         className="h-full w-full object-cover"
       />
       <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#121110]/90 to-transparent p-5 text-xs text-[#DFD6C7]">
@@ -317,21 +329,35 @@ export function SuiteInteriorScene({
   return (
     <WebGLGuard fallback={fallback}>
       <Canvas
+        frameloop={inView ? 'always' : 'demand'}
         shadows="percentage"
-        dpr={[1, 2]}
+        dpr={[1, isMobile ? 1.4 : 2]}
         camera={{ position: PRESET_VIEWS.overview.pos, fov: 40, near: 0.2, far: 60 }}
-        gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.05 }}
+        gl={{
+          antialias: !isMobile,
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.05,
+        }}
         onCreated={({ gl }) => {
-          gl.domElement.addEventListener('webglcontextlost', (e) => {
+          const canvas = gl.domElement;
+          const handleLost = (e: Event) => {
             e.preventDefault();
             setContextLost(true);
-          });
+          };
+          canvas.addEventListener('webglcontextlost', handleLost, false);
+          cleanupRef.current = () => {
+            canvas.removeEventListener('webglcontextlost', handleLost, false);
+          };
         }}
       >
         <color attach="background" args={[cfg.bg]} />
         <ambientLight intensity={cfg.ambient} color="#d9d1c5" />
         <directionalLight position={[5, 8, 6]} intensity={cfg.keyIntensity} color={cfg.key} castShadow />
-        <directionalLight position={[-6, 4, 2]} intensity={mood === 'morning' ? 1.1 : 0.45} color={mood === 'morning' ? '#dbe8f8' : '#7b8fb0'} />
+        <directionalLight
+          position={[-6, 4, 2]}
+          intensity={mood === 'morning' ? 1.1 : 0.45}
+          color={mood === 'morning' ? '#dbe8f8' : '#7b8fb0'}
+        />
 
         <SuiteGeometry mood={mood} />
         <ContactShadows position={[0, 0.085, 0]} opacity={0.42} scale={12} blur={2.4} far={4} />

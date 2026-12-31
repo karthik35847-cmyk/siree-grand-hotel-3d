@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { detectWebGLSupport, usePrefersReducedMotion } from '../../utils/webgl';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -23,34 +24,6 @@ class CanvasErrorBoundary extends React.Component<
   }
 }
 
-export function detectWebGLSupport(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    const canvas = document.createElement('canvas');
-    const gl =
-      canvas.getContext('webgl2', { failIfMajorPerformanceCaveat: false }) ||
-      canvas.getContext('webgl') ||
-      canvas.getContext('experimental-webgl');
-    return Boolean(gl);
-  } catch {
-    return false;
-  }
-}
-
-export function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
-
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setReduced(media.matches);
-    const listener = (e: MediaQueryListEvent) => setReduced(e.matches);
-    media.addEventListener('change', listener);
-    return () => media.removeEventListener('change', listener);
-  }, []);
-
-  return reduced;
-}
-
 interface WebGLGuardProps {
   fallback: React.ReactNode;
   children: React.ReactNode;
@@ -62,16 +35,8 @@ export function WebGLGuard({
   children,
   allowReducedMotionFallback = false,
 }: WebGLGuardProps) {
-  const [supported, setSupported] = useState<boolean | null>(null);
+  const [supported] = useState<boolean>(() => detectWebGLSupport());
   const reducedMotion = usePrefersReducedMotion();
-
-  useEffect(() => {
-    setSupported(detectWebGLSupport());
-  }, []);
-
-  if (supported === null) {
-    return <>{fallback}</>;
-  }
 
   if (!supported || (allowReducedMotionFallback && reducedMotion)) {
     return <>{fallback}</>;

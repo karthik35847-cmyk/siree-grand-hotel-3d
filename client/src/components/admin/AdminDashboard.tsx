@@ -8,9 +8,12 @@ import {
   Mail,
   Plus,
   Trash2,
+  Pencil,
+  Check,
   ShieldCheck,
   Loader2,
   AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 import { api, getStoredToken, setStoredToken } from '../../services/api';
 import type {
@@ -31,8 +34,10 @@ interface AdminDashboardProps {
 
 export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboardProps) {
   const [loadingAuth, setLoadingAuth] = useState(true);
+  const [apiOffline, setApiOffline] = useState(false);
   const [setupRequired, setSetupRequired] = useState(false);
   const [admin, setAdmin] = useState<AdminProfile | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
 
   const [authName, setAuthName] = useState('');
   const [authEmail, setAuthEmail] = useState('');
@@ -54,6 +59,14 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
   const [newRoomUnits, setNewRoomUnits] = useState(1);
   const [newRoomPrice, setNewRoomPrice] = useState('');
 
+  // Edit room state
+  const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editGuests, setEditGuests] = useState(2);
+  const [editUnits, setEditUnits] = useState(1);
+  const [editPrice, setEditPrice] = useState('');
+  const [editActive, setEditActive] = useState(true);
+
   // Block date state
   const [blockRoomId, setBlockRoomId] = useState('');
   const [blockStart, setBlockStart] = useState('');
@@ -73,11 +86,20 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
       setBookings(b.bookings);
       setBlocks(bl.blocks);
       setEnquiries(e.enquiries);
-      if (!blockRoomId && r.rooms[0]) setBlockRoomId(r.rooms[0].id);
+      setBlockRoomId((prev) => prev || r.rooms[0]?.id || '');
     } catch (err) {
       setPanelError(err instanceof Error ? err.message : 'Unable to load admin records.');
     }
-  }, [blockRoomId]);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -85,6 +107,7 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
 
     async function checkAuth() {
       setLoadingAuth(true);
+      setApiOffline(false);
       setAuthError('');
       try {
         const status = await api.authStatus();
@@ -104,6 +127,7 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
         }
       } catch (err) {
         if (active) {
+          setApiOffline(true);
           setAuthError(err instanceof Error ? err.message : 'Could not reach API server.');
         }
       } finally {
@@ -115,7 +139,7 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
     return () => {
       active = false;
     };
-  }, [open, refreshData]);
+  }, [open, refreshData, retryTick]);
 
   if (!open) return null;
 
@@ -165,6 +189,35 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
       onRoomsChanged();
     } catch (err) {
       setPanelError(err instanceof Error ? err.message : 'Could not create room.');
+    }
+  };
+
+  const startEditRoom = (r: HotelRoom) => {
+    setEditingRoomId(r.id);
+    setEditName(r.name);
+    setEditGuests(r.maxGuests);
+    setEditUnits(r.totalUnits);
+    setEditPrice(r.pricePerNight !== null ? String(r.pricePerNight) : '');
+    setEditActive(r.active);
+  };
+
+  const handleSaveRoom = async (id: string) => {
+    setPanelError('');
+    try {
+      const parsedPrice = editPrice.trim() === '' ? null : Number(editPrice);
+      await api.adminUpdateRoom(id, {
+        name: editName,
+        maxGuests: editGuests,
+        totalUnits: editUnits,
+        pricePerNight: parsedPrice,
+        isProvisional: parsedPrice === null,
+        active: editActive,
+      });
+      setEditingRoomId(null);
+      await refreshData();
+      onRoomsChanged();
+    } catch (err) {
+      setPanelError(err instanceof Error ? err.message : 'Could not save room changes.');
     }
   };
 
@@ -236,8 +289,12 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
       role="dialog"
       aria-modal="true"
       aria-label="Protected Admin Dashboard"
+      onClick={onClose}
     >
-      <div className="flex max-h-[92svh] w-full max-w-6xl flex-col overflow-hidden border border-[#C9A96E]/30 bg-[#181614]">
+      <div
+        className="flex max-h-[92svh] w-full max-w-6xl flex-col overflow-hidden border border-[#C9A96E]/30 bg-[#181614]"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#C9A96E]/18 bg-[#121110] px-6 py-4">
           <div className="flex items-center gap-3">
@@ -278,6 +335,22 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
               <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#C9A96E]" />
               Checking authentication...
             </div>
+          ) : apiOffline ? (
+            <div className="mx-auto max-w-md py-12 text-center">
+              <AlertCircle className="mx-auto h-9 w-9 text-[#C9A96E]" />
+              <h3 className="mt-4 font-display text-3xl text-[#F3EDE2]">API Unreachable</h3>
+              <p className="mt-2 text-xs leading-6 text-[#A49A8C]">
+                {authError || 'Start the Express backend server to access the protected Admin Portal.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setRetryTick((t) => t + 1)}
+                className="mt-6 inline-flex items-center gap-2 border border-[#C9A96E] px-6 py-3 text-xs uppercase tracking-[0.2em] text-[#E2C997] hover:bg-[#C9A96E] hover:text-[#121110] cursor-pointer"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Retry Connection
+              </button>
+            </div>
           ) : !admin ? (
             <form onSubmit={handleAuthSubmit} className="mx-auto max-w-md py-8">
               <p className="text-[10px] uppercase tracking-[0.28em] text-[#C9A96E]">
@@ -295,10 +368,11 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
               <div className="mt-6 space-y-4">
                 {setupRequired && (
                   <div>
-                    <label className="mb-1.5 block text-[10px] uppercase tracking-[0.22em] text-[#A49A8C]">
+                    <label htmlFor="admin-setup-name" className="mb-1.5 block text-[10px] uppercase tracking-[0.22em] text-[#A49A8C]">
                       Admin Name
                     </label>
                     <input
+                      id="admin-setup-name"
                       required
                       type="text"
                       value={authName}
@@ -309,12 +383,14 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
                   </div>
                 )}
                 <div>
-                  <label className="mb-1.5 block text-[10px] uppercase tracking-[0.22em] text-[#A49A8C]">
+                  <label htmlFor="admin-email" className="mb-1.5 block text-[10px] uppercase tracking-[0.22em] text-[#A49A8C]">
                     Email
                   </label>
                   <input
+                    id="admin-email"
                     required
                     type="email"
+                    autoComplete="email"
                     value={authEmail}
                     onChange={(e) => setAuthEmail(e.target.value)}
                     placeholder="admin@example.com"
@@ -322,12 +398,14 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
                   />
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-[10px] uppercase tracking-[0.22em] text-[#A49A8C]">
+                  <label htmlFor="admin-password" className="mb-1.5 block text-[10px] uppercase tracking-[0.22em] text-[#A49A8C]">
                     Password
                   </label>
                   <input
+                    id="admin-password"
                     required
                     type="password"
+                    autoComplete={setupRequired ? 'new-password' : 'current-password'}
                     minLength={setupRequired ? 10 : 1}
                     value={authPassword}
                     onChange={(e) => setAuthPassword(e.target.value)}
@@ -338,7 +416,7 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
               </div>
 
               {authError && (
-                <div className="mt-4 flex items-start gap-2 border border-red-400/30 bg-red-950/30 p-3 text-xs text-red-200">
+                <div className="mt-4 flex items-start gap-2 border border-red-400/30 bg-red-950/30 p-3 text-xs text-red-200" role="alert">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>{authError}</span>
                 </div>
@@ -385,7 +463,7 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
               </div>
 
               {panelError && (
-                <div className="mt-4 flex items-start gap-2 border border-red-400/35 bg-red-950/35 p-3 text-xs text-red-200">
+                <div className="mt-4 flex items-start gap-2 border border-red-400/35 bg-red-950/35 p-3 text-xs text-red-200" role="alert">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>{panelError}</span>
                 </div>
@@ -441,7 +519,7 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
                 </div>
               )}
 
-              {/* Rooms Tab */}
+              {/* Rooms Tab (Full Create / Edit / Delete) */}
               {tab === 'rooms' && (
                 <div className="mt-6 space-y-6">
                   <form onSubmit={handleCreateRoom} className="grid grid-cols-1 gap-3 border border-[#C9A96E]/20 bg-[#121110] p-4 sm:grid-cols-6 sm:items-end">
@@ -470,24 +548,68 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
                   </form>
 
                   <div className="space-y-3">
-                    {rooms.map((r) => (
-                      <div key={r.id} className="flex flex-col justify-between gap-3 border border-[#F3EDE2]/12 bg-[#121110] p-4 sm:flex-row sm:items-center">
-                        <div className="text-xs">
-                          <p className="font-medium text-[#F3EDE2]">{r.name}</p>
-                          <p className="mt-0.5 text-[#A49A8C]">
-                            {r.category} · Max {r.maxGuests} guests · {r.totalUnits} unit(s) ·{' '}
-                            {r.pricePerNight !== null ? `₹${r.pricePerNight.toLocaleString('en-IN')}` : 'Rate pending'}
-                          </p>
+                    {rooms.map((r) =>
+                      editingRoomId === r.id ? (
+                        <div key={r.id} className="grid grid-cols-1 gap-3 border border-[#C9A96E] bg-[#141210] p-4 sm:grid-cols-6 sm:items-end">
+                          <div className="sm:col-span-2">
+                            <label className="mb-1 block text-[10px] uppercase tracking-[0.18em] text-[#C9A96E]">Name</label>
+                            <input value={editName} onChange={(e) => setEditName(e.target.value)} className={inputCls} />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-[10px] uppercase tracking-[0.18em] text-[#C9A96E]">Guests / Units</label>
+                            <div className="flex gap-1.5">
+                              <input type="number" min={1} max={12} value={editGuests} onChange={(e) => setEditGuests(Number(e.target.value))} className={inputCls} />
+                              <input type="number" min={1} max={50} value={editUnits} onChange={(e) => setEditUnits(Number(e.target.value))} className={inputCls} />
+                            </div>
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-[10px] uppercase tracking-[0.18em] text-[#C9A96E]">Rate (INR)</label>
+                            <input type="number" min={0} value={editPrice} onChange={(e) => setEditPrice(e.target.value)} placeholder="Pending" className={inputCls} />
+                          </div>
+                          <label className="flex items-center gap-2 pb-2 text-xs text-[#DFD6C7]">
+                            <input type="checkbox" checked={editActive} onChange={(e) => setEditActive(e.target.checked)} />
+                            Active
+                          </label>
+                          <div className="flex gap-1.5">
+                            <button type="button" onClick={() => handleSaveRoom(r.id)} className="inline-flex h-[38px] flex-1 items-center justify-center gap-1 bg-[#C9A96E] px-2 text-[10px] font-medium uppercase tracking-[0.14em] text-[#121110] cursor-pointer">
+                              <Check className="h-3.5 w-3.5" /> Save
+                            </button>
+                            <button type="button" onClick={() => setEditingRoomId(null)} className="h-[38px] border border-[#F3EDE2]/20 px-3 text-[10px] uppercase text-[#DFD6C7] cursor-pointer">
+                              Cancel
+                            </button>
+                          </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteRoom(r.id)}
-                          className="inline-flex items-center gap-1.5 border border-red-400/35 px-3 py-1.5 text-[10px] uppercase tracking-[0.16em] text-red-200 hover:bg-red-900/40 cursor-pointer"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" /> Delete
-                        </button>
-                      </div>
-                    ))}
+                      ) : (
+                        <div key={r.id} className="flex flex-col justify-between gap-3 border border-[#F3EDE2]/12 bg-[#121110] p-4 sm:flex-row sm:items-center">
+                          <div className="text-xs">
+                            <p className="font-medium text-[#F3EDE2]">
+                              {r.name}{' '}
+                              {!r.active && <span className="ml-2 text-[10px] uppercase text-amber-300">(Hidden)</span>}
+                            </p>
+                            <p className="mt-0.5 text-[#A49A8C]">
+                              {r.category} · Max {r.maxGuests} guests · {r.totalUnits} unit(s) ·{' '}
+                              {r.pricePerNight !== null ? `₹${r.pricePerNight.toLocaleString('en-IN')}` : 'Rate pending'}
+                            </p>
+                          </div>
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => startEditRoom(r)}
+                              className="inline-flex items-center gap-1.5 border border-[#C9A96E]/40 px-3 py-1.5 text-[10px] uppercase tracking-[0.16em] text-[#E2C997] hover:bg-[#C9A96E]/15 cursor-pointer"
+                            >
+                              <Pencil className="h-3.5 w-3.5" /> Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteRoom(r.id)}
+                              className="inline-flex items-center gap-1.5 border border-red-400/35 px-3 py-1.5 text-[10px] uppercase tracking-[0.16em] text-red-200 hover:bg-red-900/40 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" /> Delete
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    )}
                   </div>
                 </div>
               )}

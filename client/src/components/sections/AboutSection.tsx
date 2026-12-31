@@ -85,6 +85,10 @@ export function AboutSection() {
                 <img
                   src="/images/lobby-reception.jpg"
                   alt="Siree Grand Hotel conceptual reception lobby interior"
+                  width={1152}
+                  height={864}
+                  loading="lazy"
+                  decoding="async"
                   className="aspect-[4/3] w-full object-cover transition-transform duration-1000 hover:scale-[1.03]"
                 />
               </div>
@@ -93,6 +97,10 @@ export function AboutSection() {
                 <img
                   src="/images/gallery-corridor.jpg"
                   alt="Evening corridor architectural lighting concept"
+                  width={1280}
+                  height={720}
+                  loading="lazy"
+                  decoding="async"
                   className="aspect-[16/10] w-full object-cover"
                 />
               </div>

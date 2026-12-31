@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { CalendarDays, CheckCircle2, AlertCircle, Users, Loader2 } from 'lucide-react';
 import { api } from '../../services/api';
 import type { AvailabilityResult, BookingRecord, HotelRoom } from '../../types';
@@ -18,7 +18,8 @@ export function BookingSection({ rooms, preselectedRoomId }: BookingSectionProps
   const [checkIn, setCheckIn] = useState(addDaysIso(2));
   const [checkOut, setCheckOut] = useState(addDaysIso(4));
   const [guests, setGuests] = useState(2);
-  const [roomId, setRoomId] = useState(preselectedRoomId || rooms[0]?.id || '');
+  const [chosenRoomId, setChosenRoomId] = useState('');
+  const [lastPreselected, setLastPreselected] = useState(preselectedRoomId);
 
   const [availability, setAvailability] = useState<AvailabilityResult[] | null>(null);
   const [checking, setChecking] = useState(false);
@@ -33,22 +34,26 @@ export function BookingSection({ rooms, preselectedRoomId }: BookingSectionProps
   const [submitError, setSubmitError] = useState('');
   const [confirmed, setConfirmed] = useState<BookingRecord | null>(null);
 
-  useEffect(() => {
-    if (preselectedRoomId) {
-      setRoomId(preselectedRoomId);
-      setAvailability(null);
-      setConfirmed(null);
-    }
-  }, [preselectedRoomId]);
+  // Sync room selection cleanly when a user clicks "Check Dates" on a room card
+  if (preselectedRoomId && preselectedRoomId !== lastPreselected) {
+    setLastPreselected(preselectedRoomId);
+    setChosenRoomId(preselectedRoomId);
+    setAvailability(null);
+    setConfirmed(null);
+    setSubmitError('');
+  }
 
-  useEffect(() => {
-    if (!roomId && rooms.length > 0) setRoomId(rooms[0].id);
-  }, [rooms, roomId]);
-
+  const roomId = chosenRoomId || preselectedRoomId || rooms[0]?.id || '';
   const selectedRoom = rooms.find((r) => r.id === roomId);
   const selectedAvailability = availability?.find((a) => a.roomId === roomId);
+  const invalidDates = Boolean(checkIn && checkOut && checkOut <= checkIn);
 
   const handleCheckAvailability = async () => {
+    if (invalidDates) {
+      setCheckError('Check-out date must be at least 1 night after check-in.');
+      setAvailability(null);
+      return;
+    }
     setCheckError('');
     setSubmitError('');
     setConfirmed(null);
@@ -182,7 +187,7 @@ export function BookingSection({ rooms, preselectedRoomId }: BookingSectionProps
                 id="booking-room"
                 value={roomId}
                 onChange={(e) => {
-                  setRoomId(e.target.value);
+                  setChosenRoomId(e.target.value);
                   setSubmitError('');
                 }}
                 className={inputCls}
@@ -223,7 +228,7 @@ export function BookingSection({ rooms, preselectedRoomId }: BookingSectionProps
                   <button
                     key={item.roomId}
                     type="button"
-                    onClick={() => setRoomId(item.roomId)}
+                    onClick={() => setChosenRoomId(item.roomId)}
                     className={`border p-4 text-left transition-colors cursor-pointer ${
                       isSelected
                         ? 'border-[#C9A96E] bg-[#C9A96E]/10'

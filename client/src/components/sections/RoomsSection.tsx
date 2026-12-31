@@ -58,6 +58,21 @@ export function RoomsSection({ rooms, onSelectRoomForBooking }: RoomsSectionProp
       : [activeRoom.imageUrl]
     : [];
 
+  useEffect(() => {
+    if (!activeRoom) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActiveRoom(null);
+      if (activeImages.length > 1 && e.key === 'ArrowRight') {
+        setSlideIdx((i) => (i + 1) % activeImages.length);
+      }
+      if (activeImages.length > 1 && e.key === 'ArrowLeft') {
+        setSlideIdx((i) => (i - 1 + activeImages.length) % activeImages.length);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeRoom, activeImages.length]);
+
   return (
     <section
       id="rooms"
@@ -99,6 +114,10 @@ export function RoomsSection({ rooms, onSelectRoomForBooking }: RoomsSectionProp
                 <img
                   src={room.imageUrl}
                   alt={room.name}
+                  width={1280}
+                  height={720}
+                  loading="lazy"
+                  decoding="async"
                   className="aspect-[16/10] w-full object-cover transition-transform duration-700 group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#181614] via-transparent to-transparent opacity-70" />

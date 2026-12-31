@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { ArrowDownRight } from 'lucide-react';
@@ -11,10 +11,21 @@ export function HeroSection() {
   const sectionRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const scrollProgressRef = useRef(0);
+  const [inView, setInView] = useState(true);
+
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setInView(entry.isIntersecting),
+      { threshold: 0.02 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const ctx = gsap.context(() => {
-      // Staggered editorial entrance for hotel masthead and actions
       gsap.from('.hero-reveal', {
         y: 34,
         opacity: 0,
@@ -24,7 +35,6 @@ export function HeroSection() {
         delay: 0.25,
       });
 
-      // ScrollTrigger drives 3D camera progress smoothly without React re-renders
       ScrollTrigger.create({
         trigger: sectionRef.current,
         start: 'top top',
@@ -35,7 +45,6 @@ export function HeroSection() {
         },
       });
 
-      // Fade and lift hero headline gently while scrolling away
       if (contentRef.current) {
         gsap.to(contentRef.current, {
           y: -64,
@@ -61,7 +70,7 @@ export function HeroSection() {
       className="relative flex min-h-[100svh] w-full flex-col justify-end overflow-hidden bg-[#121110]"
     >
       {/* Full-screen interactive 3D hotel exterior with automatic non-WebGL fallback */}
-      <HotelExteriorScene scrollProgressRef={scrollProgressRef} />
+      <HotelExteriorScene scrollProgressRef={scrollProgressRef} inView={inView} />
 
       {/* Editorial hero foreground composition */}
       <div

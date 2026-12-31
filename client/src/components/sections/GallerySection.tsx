@@ -87,7 +87,10 @@ export function GallerySection() {
               <img
                 src={item.image}
                 alt={item.title}
+                width={1280}
+                height={720}
                 loading="lazy"
+                decoding="async"
                 className="aspect-[16/10] w-full object-cover transition-transform duration-700 group-hover:scale-105"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-[#121110]/90 via-[#121110]/15 to-transparent opacity-85 transition-opacity group-hover:opacity-100" />

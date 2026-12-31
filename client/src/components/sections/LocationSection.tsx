@@ -52,11 +52,23 @@ export function LocationSection() {
           </div>
 
           <div className="lg:col-span-7">
-            <div className="overflow-hidden border border-[#C9A96E]/22 bg-[#1b1816]">
+            <div className="relative overflow-hidden border border-[#C9A96E]/22 bg-[#1b1816]">
+              {/* Visible graceful fallback when external map embeds are blocked or offline */}
+              <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center">
+                <MapPin className="h-8 w-8 text-[#C9A96E]/70" aria-hidden="true" />
+                <p className="mt-3 font-display text-2xl text-[#F3EDE2]">{HOTEL_INFO.area}</p>
+                <p className="mt-1 text-xs text-[#A49A8C]">
+                  {HOTEL_INFO.state} · PIN {HOTEL_INFO.pinCode}
+                </p>
+                <p className="mt-3 max-w-xs text-[11px] leading-5 text-[#A49A8C]">
+                  Interactive map loads when connected online. Use the Get Directions button to
+                  open Google Maps directly.
+                </p>
+              </div>
               <iframe
                 title="Mangalam, Tirupati 517501 locality map"
                 src={HOTEL_INFO.mapsEmbedUrl}
-                className="h-[360px] w-full grayscale-[45%] contrast-[1.05] invert-[90%] hue-rotate-180 sm:h-[430px]"
+                className="relative z-10 h-[360px] w-full grayscale-[45%] contrast-[1.05] invert-[90%] hue-rotate-180 sm:h-[430px]"
                 loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"
               />

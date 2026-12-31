@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Move3d, RotateCcw, Sun, Sunset, Moon } from 'lucide-react';
 import type { RoomCameraPreset, RoomLightingMood } from '../three/SuiteInteriorScene';
 
@@ -13,16 +13,31 @@ const PRESETS: { id: RoomCameraPreset; label: string; note: string }[] = [
   { id: 'window', label: 'Terrace View', note: 'Bronze-framed glass opening & woven charcoal drapes' },
 ];
 
-const MOODS: { id: RoomLightingMood; label: string; icon: typeof Moon }[] = [
-  { id: 'twilight', label: 'Twilight', icon: Moon },
-  { id: 'warm', label: 'Warm Evening', icon: Sunset },
-  { id: 'morning', label: 'Morning', icon: Sun },
+const MOODS: { id: RoomLightingMood; label: string; shortLabel: string; icon: typeof Moon }[] = [
+  { id: 'twilight', label: 'Twilight', shortLabel: 'Twilight', icon: Moon },
+  { id: 'warm', label: 'Warm Evening', shortLabel: 'Warm', icon: Sunset },
+  { id: 'morning', label: 'Morning', shortLabel: 'Morning', icon: Sun },
 ];
 
 export function Room3DSection() {
+  const sectionRef = useRef<HTMLElement>(null);
   const [preset, setPreset] = useState<RoomCameraPreset>('overview');
   const [mood, setMood] = useState<RoomLightingMood>('twilight');
   const [signal, setSignal] = useState(0);
+  const [inView, setInView] = useState(false);
+
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => setInView(entry.isIntersecting),
+      { rootMargin: '150px 0px', threshold: 0.02 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const selectPreset = (next: RoomCameraPreset) => {
     setPreset(next);
@@ -32,6 +47,7 @@ export function Room3DSection() {
   return (
     <section
       id="room-3d"
+      ref={sectionRef}
       className="relative border-t border-[#C9A96E]/12 bg-[#161412] py-24 sm:py-32"
     >
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
@@ -61,7 +77,12 @@ export function Room3DSection() {
                 </div>
               }
             >
-              <SuiteInteriorScene preset={preset} mood={mood} transitionSignal={signal} />
+              <SuiteInteriorScene
+                preset={preset}
+                mood={mood}
+                transitionSignal={signal}
+                inView={inView}
+              />
             </Suspense>
 
             {/* Minimal floating instruction badge */}
@@ -115,6 +136,8 @@ export function Room3DSection() {
                       <button
                         key={m.id}
                         type="button"
+                        aria-label={m.label}
+                        title={m.label}
                         onClick={() => setMood(m.id)}
                         className={`flex flex-col items-center gap-1.5 border py-2.5 text-[10px] uppercase tracking-[0.14em] transition-colors cursor-pointer ${
                           active
@@ -123,7 +146,7 @@ export function Room3DSection() {
                         }`}
                       >
                         <Icon className="h-3.5 w-3.5" />
-                        <span>{m.label.split(' ')[0]}</span>
+                        <span>{m.shortLabel}</span>
                       </button>
                     );
                   })}

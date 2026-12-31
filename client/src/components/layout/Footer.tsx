@@ -1,6 +1,8 @@
 import { Lock } from 'lucide-react';
 import { HOTEL_INFO } from '../../data/hotelData';
 
+const CURRENT_YEAR = new Date().getFullYear();
+
 export function Footer({ onOpenAdmin }: { onOpenAdmin: () => void }) {
   return (
     <footer className="border-t border-[#C9A96E]/15 bg-[#0e0d0c] pt-16 pb-12 text-[#A49A8C]">
@@ -41,7 +43,7 @@ export function Footer({ onOpenAdmin }: { onOpenAdmin: () => void }) {
         </div>
 
         <div className="mt-14 flex flex-col items-start justify-between gap-4 border-t border-[#F3EDE2]/8 pt-6 text-[11px] sm:flex-row sm:items-center">
-          <p>© {new Date().getFullYear()} Siree Grand Hotel — Concept Preview (Unverified Listing).</p>
+          <p>© {CURRENT_YEAR} Siree Grand Hotel — Concept Preview (Unverified Listing).</p>
           <button
             type="button"
             onClick={onOpenAdmin}

@@ -1,11 +1,13 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Sparkles } from '@react-three/drei';
 import * as THREE from 'three';
 import { WebGLGuard } from './WebGLGuard';
+import { useIsMobileViewport } from '../../utils/webgl';
 
 interface HotelExteriorSceneProps {
   scrollProgressRef: React.MutableRefObject<number>;
+  inView: boolean;
 }
 
 const PALETTE = {
@@ -17,10 +19,8 @@ const PALETTE = {
   champagne: '#d4b375',
   amberGlow: '#f1c77d',
   amberSoft: '#d8a65e',
-  poolBase: '#111318',
 };
 
-// Twilight gradient sky dome shader for calm dusk atmosphere
 function TwilightSkyDome() {
   const material = useMemo(
     () =>
@@ -61,15 +61,20 @@ function TwilightSkyDome() {
     []
   );
 
+  useEffect(() => {
+    return () => {
+      material.dispose();
+    };
+  }, [material]);
+
   return (
     <mesh>
-      <sphereGeometry args={[75, 32, 20]} />
+      <sphereGeometry args={[75, 28, 18]} />
       <primitive object={material} attach="material" />
     </mesh>
   );
 }
 
-// Gentle rippling reflecting pool echoing the warm glowing facade
 function ReflectingPool() {
   const matRef = useRef<THREE.ShaderMaterial>(null);
 
@@ -104,7 +109,6 @@ function ReflectingPool() {
             float waveB = sin(vWorld.x * 3.1 - uTime * 0.45 + vWorld.z * 1.8);
             float ripple = (waveA * 0.6 + waveB * 0.4) * 0.5 + 0.5;
 
-            // Golden facade reflection bands across the water near the hotel
             float distFade = exp(-abs(vWorld.z - 8.2) * 0.14);
             float centerX = exp(-pow(vWorld.x * 0.088, 2.0));
             float bayColumns = 0.55 + 0.45 * cos(vWorld.x * 1.48);
@@ -113,7 +117,6 @@ function ReflectingPool() {
             vec3 col = mix(uDeep, uReflect, distFade * 0.55 + ripple * 0.08);
             col += uGold * shimmer * 0.52;
 
-            // Subtle dark edge vignette
             float edge = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x)
                        * smoothstep(0.0, 0.12, vUv.y) * smoothstep(1.0, 0.88, vUv.y);
             col = mix(uDeep * 0.85, col, edge);
@@ -125,6 +128,12 @@ function ReflectingPool() {
       }),
     []
   );
+
+  useEffect(() => {
+    return () => {
+      shaderMat.dispose();
+    };
+  }, [shaderMat]);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -139,7 +148,6 @@ function ReflectingPool() {
         <planeGeometry args={[28, 10.6, 1, 1]} />
         <primitive object={shaderMat} ref={matRef} attach="material" />
       </mesh>
-      {/* Charcoal pool coping borders */}
       <mesh position={[0, 0.06, -5.35]}>
         <boxGeometry args={[28.4, 0.14, 0.35]} />
         <meshStandardMaterial color={PALETTE.charcoalStone} roughness={0.65} metalness={0.2} />
@@ -152,7 +160,6 @@ function ReflectingPool() {
   );
 }
 
-// Distant serene Tirupati-inspired hills silhouetted behind the property
 function DistantHills() {
   const hills = [
     { pos: [-26, -0.5, -28] as [number, number, number], scale: [18, 6.2, 8] as [number, number, number], color: '#171922' },
@@ -165,7 +172,7 @@ function DistantHills() {
     <group>
       {hills.map((h, i) => (
         <mesh key={i} position={h.pos} scale={h.scale}>
-          <sphereGeometry args={[1, 20, 14]} />
+          <sphereGeometry args={[1, 18, 12]} />
           <meshStandardMaterial color={h.color} roughness={1} metalness={0} />
         </mesh>
       ))}
@@ -173,7 +180,6 @@ function DistantHills() {
   );
 }
 
-// Stylized palm tree with subtle evening breeze sway
 function StylizedPalm({
   position,
   height = 5.4,
@@ -206,7 +212,6 @@ function StylizedPalm({
 
   return (
     <group position={position}>
-      {/* Slightly angled trunk */}
       <mesh position={[0, height * 0.5, 0]} rotation={[0.02 * Math.sin(seed), 0, 0.03 * Math.cos(seed)]} castShadow>
         <cylinderGeometry args={[0.1, 0.18, height, 8]} />
         <meshStandardMaterial color="#3c3026" roughness={0.92} />
@@ -225,7 +230,6 @@ function StylizedPalm({
   );
 }
 
-// Illuminated recessed suite bay with warm interior glow, glass rail, and walnut louvers
 function SuiteBay({
   position,
   width = 3.2,
@@ -241,7 +245,6 @@ function SuiteBay({
 }) {
   return (
     <group position={position}>
-      {/* Warm glowing suite interior backdrop */}
       <mesh position={[0, 0, -0.42]}>
         <planeGeometry args={[width - 0.18, height - 0.2]} />
         <meshStandardMaterial
@@ -252,7 +255,6 @@ function SuiteBay({
         />
       </mesh>
 
-      {/* Dark recessed ceiling & side reveals */}
       <mesh position={[0, height / 2 - 0.08, -0.18]}>
         <boxGeometry args={[width, 0.16, 0.65]} />
         <meshStandardMaterial color={PALETTE.bronze} roughness={0.6} metalness={0.35} />
@@ -262,13 +264,11 @@ function SuiteBay({
         <meshStandardMaterial color={PALETTE.travertine} roughness={0.78} />
       </mesh>
 
-      {/* Window mullions */}
       <mesh position={[0, 0, -0.36]}>
         <boxGeometry args={[0.07, height - 0.16, 0.06]} />
         <meshStandardMaterial color={PALETTE.bronze} roughness={0.4} metalness={0.6} />
       </mesh>
 
-      {/* Balcony glass balustrade with champagne gold rail */}
       <mesh position={[0, -height / 2 + 0.56, 0.52]}>
         <boxGeometry args={[width - 0.1, 0.82, 0.04]} />
         <meshPhysicalMaterial
@@ -284,7 +284,6 @@ function SuiteBay({
         <meshStandardMaterial color={PALETTE.champagne} roughness={0.32} metalness={0.75} />
       </mesh>
 
-      {/* Architectural vertical dark walnut louver screen */}
       {hasLouvers && (
         <group position={[width * 0.34, 0, 0.42]}>
           {[-0.22, -0.08, 0.06, 0.2, 0.34].map((x, idx) => (
@@ -299,7 +298,6 @@ function SuiteBay({
   );
 }
 
-// Procedural luxury boutique hotel building assembly
 function HotelArchitecture() {
   const glowLevels = [
     [0.9, 0.55, 1.05, 0.72, 0.96],
@@ -311,20 +309,17 @@ function HotelArchitecture() {
 
   return (
     <group position={[0, 0, -2]}>
-      {/* Ground stone terrace plinth */}
       <mesh position={[0, 0.14, 1.5]} receiveShadow>
         <boxGeometry args={[34, 0.28, 12]} />
         <meshStandardMaterial color="#1a1816" roughness={0.85} />
       </mesh>
 
-      {/* Main ground-floor charcoal basalt podium */}
       <mesh position={[0, 1.75, -0.8]} castShadow receiveShadow>
         <boxGeometry args={[21.8, 3.2, 6.6]} />
         <meshStandardMaterial color={PALETTE.charcoalStone} roughness={0.68} metalness={0.22} />
       </mesh>
 
-      {/* Illuminated ground-floor lobby glass strip */}
-      {[-7.8, -3.9, 0, 3.9, 7.8].map((x, i) => (
+      {bayXs.map((x, i) => (
         <mesh key={i} position={[x, 1.65, 2.52]}>
           <planeGeometry args={[i === 2 ? 3.5 : 2.9, 2.45]} />
           <meshStandardMaterial
@@ -336,13 +331,11 @@ function HotelArchitecture() {
         </mesh>
       ))}
 
-      {/* Upper architectural travertine core massing */}
       <mesh position={[0, 7.4, -1.2]} castShadow receiveShadow>
         <boxGeometry args={[21.2, 8.6, 6.2]} />
         <meshStandardMaterial color={PALETTE.travertine} roughness={0.78} />
       </mesh>
 
-      {/* Subtle forward wing step (left & right pavilion depth) */}
       <mesh position={[-7.8, 7.2, 1.95]} castShadow receiveShadow>
         <boxGeometry args={[4.4, 8.3, 1.3]} />
         <meshStandardMaterial color={PALETTE.travertineWarm} roughness={0.76} />
@@ -352,7 +345,6 @@ function HotelArchitecture() {
         <meshStandardMaterial color={PALETTE.travertineWarm} roughness={0.76} />
       </mesh>
 
-      {/* Structural vertical travertine pilasters separating bays */}
       {[-10.2, -5.85, -1.95, 1.95, 5.85, 10.2].map((x, i) => (
         <mesh key={i} position={[x, 7.35, 2.02]} castShadow>
           <boxGeometry args={[0.72, 8.6, 1.38]} />
@@ -360,7 +352,6 @@ function HotelArchitecture() {
         </mesh>
       ))}
 
-      {/* Suite bays across 3 upper stories */}
       {[4.75, 7.6, 10.45].map((y, rowIdx) =>
         bayXs.map((x, colIdx) => (
           <SuiteBay
@@ -374,7 +365,6 @@ function HotelArchitecture() {
         ))
       )}
 
-      {/* Horizontal projecting roof cornice slabs with champagne-gold trim */}
       {[3.35, 11.95].map((y, i) => (
         <group key={i} position={[0, y, 2.2]}>
           <mesh castShadow>
@@ -394,7 +384,6 @@ function HotelArchitecture() {
         </group>
       ))}
 
-      {/* Sculpted upper penthouse crown setback */}
       <mesh position={[0, 12.75, -1.6]} castShadow>
         <boxGeometry args={[12.8, 1.4, 4.6]} />
         <meshStandardMaterial color={PALETTE.charcoalStone} roughness={0.62} metalness={0.28} />
@@ -403,7 +392,6 @@ function HotelArchitecture() {
         <boxGeometry args={[14.2, 0.22, 5.4]} />
         <meshStandardMaterial color={PALETTE.bronze} roughness={0.5} metalness={0.4} />
       </mesh>
-      {/* Warm crown glow line */}
       <mesh position={[0, 12.22, 0.72]}>
         <boxGeometry args={[11.4, 0.06, 0.06]} />
         <meshStandardMaterial
@@ -413,14 +401,11 @@ function HotelArchitecture() {
         />
       </mesh>
 
-      {/* Grand cantilevered porte-cochère entrance canopy */}
       <group position={[0, 0, 5.2]}>
-        {/* Canopy roof */}
         <mesh position={[0, 3.55, 0.6]} castShadow receiveShadow>
           <boxGeometry args={[8.4, 0.48, 5.8]} />
           <meshStandardMaterial color={PALETTE.bronze} roughness={0.5} metalness={0.4} />
         </mesh>
-        {/* Warm lit coffered underside glow */}
         <mesh position={[0, 3.29, 0.6]} rotation={[Math.PI / 2, 0, 0]}>
           <planeGeometry args={[7.2, 4.6]} />
           <meshStandardMaterial
@@ -430,7 +415,6 @@ function HotelArchitecture() {
             roughness={0.4}
           />
         </mesh>
-        {/* Champagne trim edge */}
         <mesh position={[0, 3.55, 3.52]}>
           <boxGeometry args={[8.46, 0.08, 0.08]} />
           <meshStandardMaterial
@@ -441,7 +425,6 @@ function HotelArchitecture() {
             metalness={0.85}
           />
         </mesh>
-        {/* Four travertine stone columns */}
         {[
           [-3.2, 1.75, 2.5],
           [3.2, 1.75, 2.5],
@@ -453,7 +436,6 @@ function HotelArchitecture() {
               <boxGeometry args={[0.72, 3.4, 0.72]} />
               <meshStandardMaterial color={PALETTE.travertineWarm} roughness={0.75} />
             </mesh>
-            {/* Golden architectural uplight collar at base */}
             <mesh position={[0, -1.58, 0]}>
               <boxGeometry args={[0.84, 0.08, 0.84]} />
               <meshStandardMaterial
@@ -465,14 +447,12 @@ function HotelArchitecture() {
           </group>
         ))}
 
-        {/* Entrance steps */}
         <mesh position={[0, 0.2, -1.8]}>
           <boxGeometry args={[5.4, 0.2, 1.8]} />
           <meshStandardMaterial color={PALETTE.charcoalStone} roughness={0.72} />
         </mesh>
       </group>
 
-      {/* Flanking low stone planter walls */}
       {[-11.8, 11.8].map((x, idx) => (
         <mesh key={idx} position={[x, 0.58, 4.4]} castShadow receiveShadow>
           <boxGeometry args={[5.6, 0.78, 2.2]} />
@@ -480,13 +460,11 @@ function HotelArchitecture() {
         </mesh>
       ))}
 
-      {/* Sculpted palm silhouettes framing both sides */}
       <StylizedPalm position={[-12.2, 0.85, 4.4]} height={6.2} seed={0.4} />
       <StylizedPalm position={[-9.8, 0.2, 6.2]} height={4.6} seed={1.6} />
       <StylizedPalm position={[11.6, 0.85, 4.4]} height={5.8} seed={2.8} />
       <StylizedPalm position={[13.6, 0.85, 3.8]} height={4.9} seed={4.1} />
 
-      {/* Warm courtyard point lights casting rich ambient bounce */}
       <pointLight position={[0, 2.8, 5.2]} color="#f5cb82" intensity={18} distance={16} decay={2} />
       <pointLight position={[-6.8, 4.2, 3.5]} color="#e8b86b" intensity={8} distance={12} decay={2} />
       <pointLight position={[6.8, 4.2, 3.5]} color="#e8b86b" intensity={8} distance={12} decay={2} />
@@ -494,7 +472,7 @@ function HotelArchitecture() {
   );
 }
 
-// Smooth cinematic camera rig: intro sweep + gentle orbit + pointer parallax + ScrollTrigger elevation
+// Reuses pre-allocated Vector3 objects so zero garbage is created per frame on mobile
 function CinematicCameraRig({
   scrollProgressRef,
 }: {
@@ -504,6 +482,8 @@ function CinematicCameraRig({
   const elapsedRef = useRef(0);
   const currentPos = useRef(new THREE.Vector3(14, 5.8, 24));
   const currentTarget = useRef(new THREE.Vector3(0, 4.4, -1.5));
+  const desiredPos = useRef(new THREE.Vector3());
+  const desiredTarget = useRef(new THREE.Vector3());
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -513,11 +493,9 @@ function CinematicCameraRig({
     const isMobile = size.width < 768;
     const scroll = Math.max(0, Math.min(1, scrollProgressRef.current));
 
-    // Gentle intro settle over the first 2.6 seconds
     const intro = Math.min(1, t / 2.6);
     const easedIntro = 1 - Math.pow(1 - intro, 3);
 
-    // Base cinematic framing (slightly further back on mobile portrait screens)
     const baseDist = isMobile ? 25.5 : 20.5;
     const driftX = Math.sin(t * 0.14) * (isMobile ? 1.8 : 2.8);
     const driftY = Math.sin(t * 0.18) * 0.32;
@@ -525,18 +503,21 @@ function CinematicCameraRig({
     const parallaxX = isMobile ? 0 : pointer.x * 1.45;
     const parallaxY = isMobile ? 0 : pointer.y * 0.65;
 
-    // Scroll gracefully pulls camera closer toward the glowing porte-cochère while lifting slightly
-    const targetX = (1 - easedIntro) * 8.5 + driftX + parallaxX - scroll * 2.4;
-    const targetY = 3.2 + (1 - easedIntro) * 2.1 + driftY + parallaxY + scroll * 3.1;
-    const targetZ = baseDist + (1 - easedIntro) * 5.2 - scroll * 6.8;
+    desiredPos.current.set(
+      (1 - easedIntro) * 8.5 + driftX + parallaxX - scroll * 2.4,
+      3.2 + (1 - easedIntro) * 2.1 + driftY + parallaxY + scroll * 3.1,
+      baseDist + (1 - easedIntro) * 5.2 - scroll * 6.8
+    );
 
-    const lookX = 0 + parallaxX * 0.25;
-    const lookY = 4.6 + scroll * 1.2;
-    const lookZ = -1.6;
+    desiredTarget.current.set(
+      parallaxX * 0.25,
+      4.6 + scroll * 1.2,
+      -1.6
+    );
 
     const lerpFactor = 1 - Math.exp(-dt * 2.8);
-    currentPos.current.lerp(new THREE.Vector3(targetX, targetY, targetZ), lerpFactor);
-    currentTarget.current.lerp(new THREE.Vector3(lookX, lookY, lookZ), lerpFactor);
+    currentPos.current.lerp(desiredPos.current, lerpFactor);
+    currentTarget.current.lerp(desiredTarget.current, lerpFactor);
 
     camera.position.copy(currentPos.current);
     camera.lookAt(currentTarget.current);
@@ -545,13 +526,15 @@ function CinematicCameraRig({
   return null;
 }
 
-// Static luxury fallback shown if WebGL is unavailable or context is lost
 function HeroStaticFallback() {
   return (
     <div className="absolute inset-0 overflow-hidden bg-[#121110]">
       <img
         src="/images/hero-twilight.jpg"
         alt="Siree Grand Hotel twilight architectural concept exterior"
+        width={1280}
+        height={720}
+        fetchPriority="high"
         className="h-full w-full object-cover animate-ken-burns opacity-90"
       />
       <div className="absolute inset-0 bg-gradient-to-t from-[#121110] via-[#121110]/35 to-[#121110]/55" />
@@ -559,8 +542,17 @@ function HeroStaticFallback() {
   );
 }
 
-export function HotelExteriorScene({ scrollProgressRef }: HotelExteriorSceneProps) {
+export function HotelExteriorScene({ scrollProgressRef, inView }: HotelExteriorSceneProps) {
   const [contextLost, setContextLost] = useState(false);
+  const cleanupRef = useRef<(() => void) | null>(null);
+  const isMobile = useIsMobileViewport();
+
+  useEffect(() => {
+    return () => {
+      cleanupRef.current?.();
+      cleanupRef.current = null;
+    };
+  }, []);
 
   if (contextLost) {
     return <HeroStaticFallback />;
@@ -570,10 +562,16 @@ export function HotelExteriorScene({ scrollProgressRef }: HotelExteriorSceneProp
     <WebGLGuard fallback={<HeroStaticFallback />} allowReducedMotionFallback>
       <div className="absolute inset-0">
         <Canvas
+          frameloop={inView ? 'always' : 'demand'}
           shadows="percentage"
-          dpr={[1, typeof window !== 'undefined' && window.innerWidth < 768 ? 1.4 : 2]}
+          dpr={[1, isMobile ? 1.4 : 2]}
           camera={{ position: [14, 5.8, 24], fov: 39, near: 0.5, far: 140 }}
-          gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.08 }}
+          gl={{
+            antialias: !isMobile,
+            powerPreference: 'high-performance',
+            toneMapping: THREE.ACESFilmicToneMapping,
+            toneMappingExposure: 1.08,
+          }}
           onCreated={({ gl }) => {
             const canvas = gl.domElement;
             const handleLost = (e: Event) => {
@@ -581,6 +579,9 @@ export function HotelExteriorScene({ scrollProgressRef }: HotelExteriorSceneProp
               setContextLost(true);
             };
             canvas.addEventListener('webglcontextlost', handleLost, false);
+            cleanupRef.current = () => {
+              canvas.removeEventListener('webglcontextlost', handleLost, false);
+            };
           }}
         >
           <color attach="background" args={['#11131a']} />
@@ -588,7 +589,6 @@ export function HotelExteriorScene({ scrollProgressRef }: HotelExteriorSceneProp
 
           <TwilightSkyDome />
 
-          {/* Calm twilight ambient + cool dusk hemisphere + champagne directional rim */}
           <ambientLight intensity={0.34} color="#c9d3e6" />
           <hemisphereLight args={['#3b4764', '#2c2119', 0.58]} />
           <directionalLight
@@ -596,11 +596,10 @@ export function HotelExteriorScene({ scrollProgressRef }: HotelExteriorSceneProp
             intensity={0.95}
             color="#f5e3c6"
             castShadow
-            shadow-mapSize={[1024, 1024]}
+            shadow-mapSize={[isMobile ? 512 : 1024, isMobile ? 512 : 1024]}
           />
           <directionalLight position={[-16, 8, -10]} intensity={0.4} color="#7c93ba" />
 
-          {/* Ground courtyard plane */}
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 4]} receiveShadow>
             <planeGeometry args={[120, 120]} />
             <meshStandardMaterial color="#141312" roughness={0.94} />
@@ -610,9 +609,8 @@ export function HotelExteriorScene({ scrollProgressRef }: HotelExteriorSceneProp
           <HotelArchitecture />
           <ReflectingPool />
 
-          {/* Floating warm ambient dust motes */}
           <Sparkles
-            count={46}
+            count={isMobile ? 22 : 44}
             scale={[24, 10, 18]}
             position={[0, 5.5, 4]}
             size={1.8}
@@ -623,7 +621,6 @@ export function HotelExteriorScene({ scrollProgressRef }: HotelExteriorSceneProp
 
           <CinematicCameraRig scrollProgressRef={scrollProgressRef} />
         </Canvas>
-        {/* Soft vignette overlays ensure effortless readability for hero typography */}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#121110] via-[#121110]/20 to-[#121110]/55" />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#121110]/65 via-transparent to-transparent" />
       </div>

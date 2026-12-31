@@ -13,6 +13,9 @@ import enquiryRoutes from './routes/enquiries.js';
 
 const app = express();
 
+// Enable when deploying behind a reverse proxy (Cloud Run, Render, Nginx, etc.)
+// so express-rate-limit tracks real client IPs accurately.
+app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(helmet());
 
@@ -23,7 +26,9 @@ app.use(
       if (!origin || allowedOrigins.includes(origin) || env.nodeEnv !== 'production') {
         return callback(null, true);
       }
-      return callback(new Error('Origin not allowed by CORS'));
+      const err = new Error('Origin not allowed by CORS');
+      err.status = 403;
+      return callback(err);
     },
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],

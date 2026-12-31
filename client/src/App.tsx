@@ -19,7 +19,7 @@ export function App() {
   const [selectedRoomId, setSelectedRoomId] = useState('');
   const [adminOpen, setAdminOpen] = useState(false);
 
-  const loadRooms = useCallback(async () => {
+  const refreshRooms = useCallback(async () => {
     try {
       const { rooms: serverRooms } = await api.getRooms();
       if (serverRooms.length > 0) {
@@ -31,8 +31,21 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    loadRooms();
-  }, [loadRooms]);
+    let active = true;
+    api
+      .getRooms()
+      .then(({ rooms: serverRooms }) => {
+        if (active && serverRooms.length > 0) {
+          setRooms(serverRooms);
+        }
+      })
+      .catch(() => {
+        // Keep provisional fallback rooms when offline
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSelectRoomForBooking = (roomId: string) => {
     setSelectedRoomId(roomId);
@@ -42,9 +55,17 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-[#121110] text-[#F3EDE2]">
+      {/* Accessible skip link for keyboard users */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:bg-[#C9A96E] focus:px-4 focus:py-2 focus:text-xs focus:font-medium focus:uppercase focus:tracking-[0.2em] focus:text-[#121110]"
+      >
+        Skip to main content
+      </a>
+
       <Navbar onOpenAdmin={() => setAdminOpen(true)} />
 
-      <main>
+      <main id="main-content">
         <HeroSection />
         <AboutSection />
         <RoomsSection
@@ -63,7 +84,7 @@ export function App() {
       <AdminDashboard
         open={adminOpen}
         onClose={() => setAdminOpen(false)}
-        onRoomsChanged={loadRooms}
+        onRoomsChanged={refreshRooms}
       />
     </div>
   );
