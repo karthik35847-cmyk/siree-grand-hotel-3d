@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+
+# Update sitemap URL with verified production domain after approval & deployment.
+Sitemap: https://sireegrandhotel.example/sitemap.xml
