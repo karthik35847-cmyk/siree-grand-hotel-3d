@@ -11,10 +11,10 @@ import { HOTEL_INFO } from '../../data/hotelData';
 
 gsap.registerPlugin(ScrollTrigger);
 
-const LIGHTING_OPTIONS: { id: HeroLightingMood; label: string; icon: typeof Moon }[] = [
-  { id: 'bluehour', label: 'Blue Hour', icon: Moon },
-  { id: 'dusk', label: 'Golden Dusk', icon: Sunset },
-  { id: 'night', label: 'Night', icon: Sparkles },
+const LIGHTING_OPTIONS: { id: HeroLightingMood; label: string; shortLabel: string; icon: typeof Moon }[] = [
+  { id: 'bluehour', label: 'Blue Hour', shortLabel: 'Blue', icon: Moon },
+  { id: 'dusk', label: 'Golden Dusk', shortLabel: 'Dusk', icon: Sunset },
+  { id: 'night', label: 'Night', shortLabel: 'Night', icon: Sparkles },
 ];
 
 const ANGLE_OPTIONS: { id: HeroCameraAngle; label: string }[] = [
@@ -154,10 +154,12 @@ export function HeroSection() {
       {/* Interactive 3D scene control bar + scroll cue */}
       <div className="hero-reveal relative z-10 border-t border-[#F3EDE2]/10 bg-[#121110]/48 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-col gap-4 px-5 py-4 sm:px-8 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-3">
             {/* Lighting mood toggle */}
-            <div className="flex items-center gap-2" role="group" aria-label="3D exterior lighting mood">
-              <span className="text-[9px] uppercase tracking-[0.26em] text-[#A49A8C]">Atmosphere</span>
+            <div className="flex items-center gap-2.5" role="group" aria-label="3D exterior lighting mood">
+              <span className="w-[74px] shrink-0 text-[9px] uppercase tracking-[0.22em] text-[#A49A8C] sm:w-auto">
+                Atmosphere
+              </span>
               <div className="flex border border-[#F3EDE2]/14 bg-[#121110]/55">
                 {LIGHTING_OPTIONS.map((opt) => {
                   const Icon = opt.icon;
@@ -168,14 +170,16 @@ export function HeroSection() {
                       type="button"
                       onClick={() => setMood(opt.id)}
                       aria-pressed={active}
-                      className={`inline-flex min-h-[36px] items-center gap-1.5 px-3 text-[10px] uppercase tracking-[0.16em] transition-colors cursor-pointer ${
+                      aria-label={opt.label}
+                      className={`inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap px-3 text-[10px] uppercase tracking-[0.16em] transition-colors cursor-pointer ${
                         active
                           ? 'bg-[#C9A96E] font-medium text-[#121110]'
                           : 'text-[#DFD6C7]/80 hover:text-[#E2C997]'
                       }`}
                     >
-                      <Icon className="h-3 w-3" />
-                      <span>{opt.label}</span>
+                      <Icon className="h-3 w-3 shrink-0" />
+                      <span className="sm:hidden">{opt.shortLabel}</span>
+                      <span className="hidden sm:inline">{opt.label}</span>
                     </button>
                   );
                 })}
@@ -183,8 +187,10 @@ export function HeroSection() {
             </div>
 
             {/* Camera angle toggle */}
-            <div className="flex items-center gap-2" role="group" aria-label="3D exterior camera viewpoint">
-              <span className="text-[9px] uppercase tracking-[0.26em] text-[#A49A8C]">Viewpoint</span>
+            <div className="flex items-center gap-2.5" role="group" aria-label="3D exterior camera viewpoint">
+              <span className="w-[74px] shrink-0 text-[9px] uppercase tracking-[0.22em] text-[#A49A8C] sm:w-auto">
+                Viewpoint
+              </span>
               <div className="flex border border-[#F3EDE2]/14 bg-[#121110]/55">
                 {ANGLE_OPTIONS.map((ang) => {
                   const active = cameraAngle === ang.id;
@@ -194,7 +200,7 @@ export function HeroSection() {
                       type="button"
                       onClick={() => setCameraAngle(ang.id)}
                       aria-pressed={active}
-                      className={`min-h-[36px] px-3 text-[10px] uppercase tracking-[0.16em] transition-colors cursor-pointer ${
+                      className={`min-h-[38px] whitespace-nowrap px-3 text-[10px] uppercase tracking-[0.16em] transition-colors cursor-pointer ${
                         active
                           ? 'bg-[#F3EDE2]/16 font-medium text-[#E2C997]'
                           : 'text-[#DFD6C7]/75 hover:text-[#F3EDE2]'

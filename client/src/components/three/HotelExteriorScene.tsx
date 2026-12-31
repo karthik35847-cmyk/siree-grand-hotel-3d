@@ -346,13 +346,13 @@ function ReflectingPool({ mood }: { mood: HeroLightingMood }) {
             float waveB = sin(vWorld.x * 3.1 - uTime * 0.42 + vWorld.z * 1.8);
             float ripple = (waveA * 0.6 + waveB * 0.4) * 0.5 + 0.5;
 
-            float distFade = exp(-abs(vWorld.z - 8.2) * 0.13);
-            float centerX = exp(-pow(vWorld.x * 0.082, 2.0));
-            float bayColumns = 0.52 + 0.48 * cos(vWorld.x * 1.48);
-            float shimmer = smoothstep(0.28, 0.92, ripple) * distFade * centerX * bayColumns;
+            float distFade = exp(-abs(vWorld.z - 8.2) * 0.105);
+            float centerX = exp(-pow(vWorld.x * 0.078, 2.0));
+            float bayColumns = 0.5 + 0.5 * cos(vWorld.x * 1.48);
+            float shimmer = smoothstep(0.24, 0.9, ripple) * distFade * centerX * bayColumns;
 
-            vec3 col = mix(uDeep, uReflect, distFade * 0.56 + ripple * 0.08);
-            col += uGold * shimmer * 0.58;
+            vec3 col = mix(uDeep, uReflect, distFade * 0.64 + ripple * 0.12);
+            col += uGold * shimmer * 0.78;
 
             float edge = smoothstep(0.0, 0.07, vUv.x) * smoothstep(1.0, 0.93, vUv.x)
                        * smoothstep(0.0, 0.1, vUv.y) * smoothstep(1.0, 0.9, vUv.y);
@@ -835,7 +835,7 @@ function CinematicCameraRig({
     const parallaxX = isMobile ? 0 : pointer.x * 1.3;
     const parallaxY = isMobile ? 0 : pointer.y * 0.55;
 
-    const mobileZoomOut = isMobile ? 5.2 : 0;
+    const mobileZoomOut = isMobile ? 11.5 : 0;
 
     desiredPos.current.set(
       preset.pos[0] + (1 - easedIntro) * 7.5 + driftX + parallaxX - scroll * 2.2,
