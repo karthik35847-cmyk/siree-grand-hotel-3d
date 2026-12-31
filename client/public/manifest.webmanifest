@@ -1,0 +1,22 @@
+{
+  "name": "Siree Grand Hotel",
+  "short_name": "Siree Grand",
+  "description": "Siree Grand Hotel — Mangalam, Tirupati, Andhra Pradesh, India (517501). Concept preview awaiting owner verification.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#121110",
+  "theme_color": "#121110",
+  "lang": "en-IN",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

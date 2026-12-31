@@ -1,6 +1,9 @@
 User-agent: *
 Allow: /
 Disallow: /admin
+Disallow: /api/
 
-# Update sitemap URL with verified production domain after approval & deployment.
+# Before launch: replace sireegrandhotel.example with the verified production domain.
+# Note: On private staging/preview deployments, consider switching Allow: / to Disallow: /
+# so search engines do not index provisional placeholder pages prematurely.
 Sitemap: https://sireegrandhotel.example/sitemap.xml

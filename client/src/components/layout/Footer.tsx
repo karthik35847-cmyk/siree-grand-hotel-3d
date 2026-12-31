@@ -34,6 +34,8 @@ export function Footer({ onOpenAdmin }: { onOpenAdmin: () => void }) {
               <li><a href="#room-3d" className="hover:text-[#F3EDE2]">3D Room Experience</a></li>
               <li><a href="#booking" className="hover:text-[#F3EDE2]">Check Availability</a></li>
               <li><a href="#gallery" className="hover:text-[#F3EDE2]">Gallery</a></li>
+              <li><a href="#location" className="hover:text-[#F3EDE2]">Location (Mangalam)</a></li>
+              <li><a href="#contact" className="hover:text-[#F3EDE2]">Contact & Enquiries</a></li>
             </ul>
           </div>
 

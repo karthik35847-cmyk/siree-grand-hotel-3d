@@ -2,10 +2,22 @@ import { useEffect, useState } from 'react';
 import { Menu, X, Lock } from 'lucide-react';
 import { HOTEL_INFO } from '../../data/hotelData';
 import { BrandMark } from './BrandMark';
+import { setSectionTitle } from '../../utils/analytics';
 
 interface NavbarProps {
   onOpenAdmin: () => void;
 }
+
+const SECTION_TITLES: Record<string, string> = {
+  home: '',
+  about: 'About — Hotel in Mangalam, Tirupati',
+  rooms: 'Rooms & Suites in Tirupati',
+  'room-3d': '3D Room Showcase',
+  booking: 'Check Availability & Booking Request',
+  gallery: 'Concept Photo Gallery',
+  location: 'Location — Mangalam, Tirupati 517501',
+  contact: 'Contact & Enquiries',
+};
 
 const NAV_LINKS = [
   { id: 'about', label: 'About', href: '#about' },
@@ -41,7 +53,9 @@ export function Navbar({ onOpenAdmin }: NavbarProps) {
           .filter((e) => e.isIntersecting)
           .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
         if (visible?.target.id) {
-          setActiveId(visible.target.id === 'home' ? '' : visible.target.id);
+          const secId = visible.target.id;
+          setActiveId(secId === 'home' ? '' : secId);
+          setSectionTitle(SECTION_TITLES[secId]);
         }
       },
       { rootMargin: '-30% 0px -55% 0px', threshold: [0.1, 0.4] }

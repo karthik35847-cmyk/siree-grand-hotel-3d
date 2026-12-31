@@ -1,44 +1,23 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <!-- Replace sireegrandhotel.example with the verified domain before publishing -->
+<urlset
+  xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+  xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"
+>
+  <!--
+    IMPORTANT:
+    1. Replace https://sireegrandhotel.example with your verified live domain before launching.
+    2. Hash fragment URLs (/#rooms, /#about) were intentionally removed because search engines
+       ignore fragments inside XML sitemaps. Add real standalone routes here if created later.
+  -->
   <url>
     <loc>https://sireegrandhotel.example/</loc>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
-  </url>
-  <url>
-    <loc>https://sireegrandhotel.example/#about</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://sireegrandhotel.example/#rooms</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://sireegrandhotel.example/#room-3d</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://sireegrandhotel.example/#booking</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://sireegrandhotel.example/#gallery</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://sireegrandhotel.example/#location</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://sireegrandhotel.example/#contact</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://sireegrandhotel.example/images/og-share.jpg</image:loc>
+      <image:title>Siree Grand Hotel — Mangalam, Tirupati Concept Preview</image:title>
+      <image:caption>Architectural twilight concept visualization for Siree Grand Hotel in Mangalam, Tirupati, Andhra Pradesh 517501.</image:caption>
+    </image:image>
   </url>
 </urlset>

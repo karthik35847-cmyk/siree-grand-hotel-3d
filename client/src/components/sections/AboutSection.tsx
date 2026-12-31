@@ -45,10 +45,10 @@ export function AboutSection() {
               Quiet architecture shaped for restful stays in Tirupati.
             </h2>
             <p className="about-reveal mt-7 text-sm font-light leading-7 text-[#DFD6C7]/85 sm:text-[15px]">
-              Prepared as the digital foundation for <strong className="font-medium text-[#F3EDE2]">{HOTEL_INFO.name}</strong> in{' '}
-              {HOTEL_INFO.area}, this website establishes a warm, international hospitality
-              presence grounded in deep charcoal stone, dark walnut timber, warm ivory linens,
-              and restrained champagne-gold lighting.
+              Prepared as the digital foundation for <strong className="font-medium text-[#F3EDE2]">{HOTEL_INFO.name}</strong>,
+              a hotel accommodation concept in {HOTEL_INFO.area}, this website establishes a warm,
+              international hospitality presence grounded in deep charcoal stone, dark walnut timber,
+              warm ivory linens, and restrained champagne-gold lighting.
             </p>
             <p className="about-reveal mt-4 text-sm font-light leading-7 text-[#A49A8C]">
               Because this business listing has not yet been independently verified, the hotel
@@ -84,7 +84,7 @@ export function AboutSection() {
               <div className="overflow-hidden border border-[#C9A96E]/18 bg-[#211D1A]">
                 <img
                   src="/images/lobby-reception.jpg"
-                  alt="Siree Grand Hotel conceptual reception lobby interior"
+                  alt="Siree Grand Hotel Mangalam Tirupati reception lobby interior concept visualization"
                   width={1152}
                   height={864}
                   loading="lazy"
@@ -96,7 +96,7 @@ export function AboutSection() {
               <div className="animate-ambient-float mt-5 hidden overflow-hidden border border-[#C9A96E]/25 bg-[#121110] p-1.5 shadow-2xl sm:block md:absolute md:-bottom-10 md:-left-10 md:mt-0 md:w-64">
                 <img
                   src="/images/gallery-corridor.jpg"
-                  alt="Evening corridor architectural lighting concept"
+                  alt="Siree Grand Hotel Tirupati evening corridor lighting concept visualization"
                   width={1280}
                   height={720}
                   loading="lazy"

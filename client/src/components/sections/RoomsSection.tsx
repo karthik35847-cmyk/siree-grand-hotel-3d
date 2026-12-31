@@ -113,7 +113,7 @@ export function RoomsSection({ rooms, onSelectRoomForBooking }: RoomsSectionProp
               >
                 <img
                   src={room.imageUrl}
-                  alt={room.name}
+                  alt={`${room.name} — Siree Grand Hotel, Mangalam, Tirupati concept visualization`}
                   width={1280}
                   height={720}
                   loading="lazy"

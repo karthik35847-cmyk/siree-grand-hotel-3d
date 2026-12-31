@@ -86,7 +86,7 @@ export function GallerySection() {
             >
               <img
                 src={item.image}
-                alt={item.title}
+                alt={`${item.title} — Siree Grand Hotel, Mangalam, Tirupati concept visualization`}
                 width={1280}
                 height={720}
                 loading="lazy"
