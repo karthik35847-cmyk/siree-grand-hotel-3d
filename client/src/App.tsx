@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
+import { LuxuryCurtain } from './components/layout/LuxuryCurtain';
 import { HeroSection } from './components/sections/HeroSection';
 import { AboutSection } from './components/sections/AboutSection';
 import { RoomsSection } from './components/sections/RoomsSection';
@@ -55,6 +56,7 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-[#121110] text-[#F3EDE2]">
+      <LuxuryCurtain />
       {/* Accessible skip link for keyboard users */}
       <a
         href="#main-content"

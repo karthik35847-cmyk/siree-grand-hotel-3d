@@ -1,5 +1,6 @@
 import { Lock } from 'lucide-react';
 import { HOTEL_INFO } from '../../data/hotelData';
+import { BrandMark } from './BrandMark';
 
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -9,12 +10,17 @@ export function Footer({ onOpenAdmin }: { onOpenAdmin: () => void }) {
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-12">
           <div className="md:col-span-5">
-            <p className="font-display text-3xl tracking-[0.18em] text-[#F3EDE2]">
-              {HOTEL_INFO.shortName}
-            </p>
-            <p className="mt-1 text-[10px] uppercase tracking-[0.34em] text-[#C9A96E]">
-              Siree Grand Hotel · Tirupati
-            </p>
+            <div className="flex items-center gap-3.5">
+              <BrandMark className="h-11 w-11" />
+              <div>
+                <p className="font-display text-2xl tracking-[0.18em] text-[#F3EDE2] sm:text-3xl">
+                  {HOTEL_INFO.shortName}
+                </p>
+                <p className="mt-0.5 text-[10px] uppercase tracking-[0.34em] text-[#C9A96E]">
+                  Siree Grand Hotel · Tirupati
+                </p>
+              </div>
+            </div>
             <p className="mt-5 max-w-sm text-xs leading-6 text-[#A49A8C]">
               {HOTEL_INFO.fullAreaLabel}. {HOTEL_INFO.provisionalNote}
             </p>

@@ -95,10 +95,49 @@
   animation: ambientFloat 6.5s ease-in-out infinite;
 }
 
+/* Entrance curtain champagne hairline sweep */
+@keyframes curtainLineSweep {
+  0% {
+    width: 0%;
+    opacity: 0.4;
+  }
+  100% {
+    width: 100%;
+    opacity: 1;
+  }
+}
+
+.animate-curtain-line {
+  animation: curtainLineSweep 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Animated luxury hairline underline on nav links */
+.nav-link-luxury {
+  position: relative;
+}
+.nav-link-luxury::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -6px;
+  height: 1px;
+  width: 100%;
+  background-color: #c9a96e;
+  transform: scaleX(0);
+  transform-origin: right;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.nav-link-luxury:hover::after,
+.nav-link-luxury[data-active="true"]::after {
+  transform: scaleX(1);
+  transform-origin: left;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-ken-burns,
   .animate-scroll-line,
-  .animate-ambient-float {
+  .animate-ambient-float,
+  .animate-curtain-line {
     animation: none !important;
   }
   html {
