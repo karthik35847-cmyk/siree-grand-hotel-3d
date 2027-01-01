@@ -1,7 +1,7 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { countAdmins, createAdmin, findAdminByEmail } from '../utils/store.js';
+import { countAdmins, createAdmin, findAdminByEmail, logAdminAction } from '../utils/store.js';
 import { requireAdmin, signAdminToken } from '../middleware/auth.js';
 
 const router = express.Router();
@@ -48,6 +48,15 @@ router.post('/setup', async (req, res, next) => {
       name: parsed.data.name,
       email: parsed.data.email,
       passwordHash,
+      role: 'owner',
+    });
+
+    await logAdminAction({
+      admin,
+      action: 'auth.setup',
+      entityType: 'admin',
+      entityId: admin.id,
+      summary: `Initial owner account created (${admin.email})`,
     });
 
     const token = signAdminToken(admin);
@@ -74,16 +83,23 @@ router.post('/login', async (req, res, next) => {
       return res.status(401).json({ error: 'Invalid email or password.' });
     }
 
-    const token = signAdminToken(admin);
-    return res.json({
-      token,
-      admin: {
-        id: String(admin._id || admin.id),
-        name: admin.name,
-        email: admin.email,
-        role: admin.role,
-      },
+    const safeAdmin = {
+      id: String(admin._id || admin.id),
+      name: admin.name,
+      email: admin.email,
+      role: admin.role,
+    };
+
+    await logAdminAction({
+      admin: safeAdmin,
+      action: 'auth.login',
+      entityType: 'admin',
+      entityId: safeAdmin.id,
+      summary: `Admin signed in (${safeAdmin.email})`,
     });
+
+    const token = signAdminToken(admin);
+    return res.json({ token, admin: safeAdmin });
   } catch (err) {
     return next(err);
   }

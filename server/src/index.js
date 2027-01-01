@@ -10,6 +10,8 @@ import roomRoutes from './routes/rooms.js';
 import bookingRoutes from './routes/bookings.js';
 import availabilityRoutes from './routes/availability.js';
 import enquiryRoutes from './routes/enquiries.js';
+import customerRoutes from './routes/customer.js';
+import notificationRoutes from './routes/notifications.js';
 
 const app = express();
 
@@ -60,16 +62,20 @@ app.get('/api/health', (_req, res) => {
     ok: true,
     service: 'siree-grand-hotel-api',
     storage: getStorageMode(),
+    emailMode: env.emailMode,
     provisionalListing: true,
     timestamp: new Date().toISOString(),
   });
 });
 
 app.use('/api/auth', authLimiter, authRoutes);
+app.use('/api/customer/auth', authLimiter);
+app.use('/api/customer', customerRoutes);
 app.use('/api/rooms', roomRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/availability-blocks', availabilityRoutes);
 app.use('/api/enquiries', enquiryRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 app.use('/api/*', (_req, res) => {
   res.status(404).json({ error: 'API endpoint not found.' });

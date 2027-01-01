@@ -2,9 +2,19 @@ import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { getStorageMode } from '../config/db.js';
 import { env } from '../config/env.js';
-import { Room, Booking, BlockedDate, Enquiry, AdminUser } from '../models/index.js';
+import {
+  Room,
+  Booking,
+  BlockedDate,
+  Enquiry,
+  AdminUser,
+  CustomerUser,
+  NotificationLog,
+  AdminActivityLog,
+} from '../models/index.js';
 import { PROVISIONAL_ROOMS } from './seedData.js';
 import { formatIsoDateOnly, rangesOverlap } from './dates.js';
+import { buildBookingEmail } from './notifications.js';
 
 // In-memory fallback collections (only used when MongoDB is unavailable)
 const memory = {
@@ -13,6 +23,9 @@ const memory = {
   blockedDates: [],
   enquiries: [],
   admins: [],
+  customers: [],
+  notifications: [],
+  activityLogs: [],
 };
 
 const makeId = () => crypto.randomBytes(12).toString('hex');
@@ -32,7 +45,9 @@ const serializeRoom = (r) => ({
   areaLabel: r.areaLabel,
   imageUrl: r.imageUrl,
   gallery: Array.isArray(r.gallery) ? r.gallery : [],
+  amenities: Array.isArray(r.amenities) ? r.amenities : [],
   details: Array.isArray(r.details) ? r.details : [],
+  availabilityStatus: r.availabilityStatus || 'available',
   isProvisional: Boolean(r.isProvisional),
   active: Boolean(r.active),
   sortOrder: r.sortOrder ?? 0,
@@ -45,6 +60,7 @@ const serializeBooking = (b) => ({
   reference: b.reference,
   roomId: String(b.roomId),
   roomName: b.roomName,
+  customerId: b.customerId ? String(b.customerId) : null,
   checkIn: formatIsoDateOnly(b.checkIn),
   checkOut: formatIsoDateOnly(b.checkOut),
   nights: b.nights,
@@ -53,9 +69,29 @@ const serializeBooking = (b) => ({
   customerEmail: b.customerEmail,
   customerPhone: b.customerPhone,
   specialRequests: b.specialRequests || '',
+  pricingStatus: b.pricingStatus || 'pending_confirmation',
+  pricePerNightSnapshot: b.pricePerNightSnapshot ?? null,
+  subtotal: b.subtotal ?? null,
+  taxRate: b.taxRate ?? 0,
+  taxAmount: b.taxAmount ?? null,
+  totalAmount: b.totalAmount ?? null,
+  currency: b.currency || 'INR',
   status: b.status,
+  decisionNote: b.decisionNote || '',
+  cancellationReason: b.cancellationReason || '',
+  cancelledBy: b.cancelledBy || null,
+  cancelledAt: b.cancelledAt || null,
+  statusHistory: Array.isArray(b.statusHistory)
+    ? b.statusHistory.map((h) => ({
+        status: h.status,
+        note: h.note || '',
+        actor: h.actor || 'system',
+        at: h.at instanceof Date ? h.at.toISOString() : h.at,
+      }))
+    : [],
   isProvisionalRequest: Boolean(b.isProvisionalRequest),
   createdAt: b.createdAt,
+  updatedAt: b.updatedAt,
 });
 
 const serializeBlock = (b) => ({
@@ -64,6 +100,7 @@ const serializeBlock = (b) => ({
   roomName: b.roomName,
   startDate: formatIsoDateOnly(b.startDate),
   endDate: formatIsoDateOnly(b.endDate),
+  blockedUnits: b.blockedUnits ?? null,
   reason: b.reason,
   createdAt: b.createdAt,
 });
@@ -78,6 +115,69 @@ const serializeEnquiry = (e) => ({
   status: e.status,
   createdAt: e.createdAt,
 });
+
+const serializeCustomer = (c) => ({
+  id: String(c._id || c.id),
+  name: c.name,
+  email: c.email,
+  phone: c.phone || '',
+  role: 'customer',
+  createdAt: c.createdAt,
+  updatedAt: c.updatedAt,
+});
+
+const serializeNotification = (n) => ({
+  id: String(n._id || n.id),
+  eventType: n.eventType,
+  to: n.to,
+  subject: n.subject,
+  bodyText: n.bodyText,
+  bookingReference: n.bookingReference || '',
+  mode: n.mode || 'test',
+  status: n.status || 'queued_test',
+  createdAt: n.createdAt,
+});
+
+const serializeActivity = (a) => ({
+  id: String(a._id || a.id),
+  actorId: a.actorId,
+  actorEmail: a.actorEmail,
+  actorRole: a.actorRole,
+  action: a.action,
+  entityType: a.entityType,
+  entityId: a.entityId || '',
+  summary: a.summary,
+  createdAt: a.createdAt,
+});
+
+/** Server-side pricing snapshot computation — never trusts client-supplied amounts. */
+export function computePricingSnapshot(room, nights) {
+  if (!room || room.pricePerNight === null || room.pricePerNight === undefined) {
+    return {
+      pricingStatus: 'pending_confirmation',
+      pricePerNightSnapshot: null,
+      subtotal: null,
+      taxRate: env.hotelTaxRate,
+      taxAmount: null,
+      totalAmount: null,
+      currency: room?.currency || 'INR',
+    };
+  }
+  const nightly = Number(room.pricePerNight);
+  const subtotal = Math.round(nightly * nights * 100) / 100;
+  const taxRate = env.hotelTaxRate;
+  const taxAmount = Math.round(subtotal * (taxRate / 100) * 100) / 100;
+  const totalAmount = Math.round((subtotal + taxAmount) * 100) / 100;
+  return {
+    pricingStatus: 'quoted',
+    pricePerNightSnapshot: nightly,
+    subtotal,
+    taxRate,
+    taxAmount,
+    totalAmount,
+    currency: room.currency || 'INR',
+  };
+}
 
 export async function initializeData() {
   if (getStorageMode() === 'mongodb') {
@@ -95,7 +195,7 @@ export async function initializeData() {
           name: 'Property Admin',
           email: env.adminSeedEmail,
           passwordHash,
-          role: 'admin',
+          role: 'owner',
         });
         console.log('[seed] Provisioned initial admin account from environment variables.');
       }
@@ -103,7 +203,6 @@ export async function initializeData() {
     return;
   }
 
-  // Memory fallback initialization
   if (memory.rooms.length === 0) {
     const now = new Date().toISOString();
     memory.rooms = PROVISIONAL_ROOMS.map((room) => ({
@@ -123,7 +222,7 @@ export async function initializeData() {
         name: 'Property Admin',
         email: env.adminSeedEmail,
         passwordHash,
-        role: 'admin',
+        role: 'owner',
         createdAt: new Date().toISOString(),
       });
     }
@@ -142,15 +241,62 @@ export async function findAdminByEmail(email) {
   return memory.admins.find((a) => a.email === normalized) || null;
 }
 
-export async function createAdmin({ name, email, passwordHash }) {
+export async function createAdmin({ name, email, passwordHash, role = 'owner' }) {
   const normalized = email.trim().toLowerCase();
   if (getStorageMode() === 'mongodb') {
-    const doc = await AdminUser.create({ name, email: normalized, passwordHash, role: 'admin' });
+    const doc = await AdminUser.create({ name, email: normalized, passwordHash, role });
     return { id: String(doc._id), name: doc.name, email: doc.email, role: doc.role };
   }
-  const admin = { id: makeId(), name, email: normalized, passwordHash, role: 'admin', createdAt: new Date().toISOString() };
+  const admin = { id: makeId(), name, email: normalized, passwordHash, role, createdAt: new Date().toISOString() };
   memory.admins.push(admin);
   return { id: admin.id, name: admin.name, email: admin.email, role: admin.role };
+}
+
+// --- Customers ---
+export async function findCustomerByEmail(email) {
+  const normalized = email.trim().toLowerCase();
+  if (getStorageMode() === 'mongodb') return CustomerUser.findOne({ email: normalized }).lean();
+  return memory.customers.find((c) => c.email === normalized) || null;
+}
+
+export async function findCustomerById(id) {
+  if (getStorageMode() === 'mongodb') {
+    try {
+      const doc = await CustomerUser.findById(id).lean();
+      return doc ? serializeCustomer(doc) : null;
+    } catch {
+      return null;
+    }
+  }
+  const found = memory.customers.find((c) => c.id === id);
+  return found ? serializeCustomer(found) : null;
+}
+
+export async function createCustomer({ name, email, phone, passwordHash }) {
+  const normalized = email.trim().toLowerCase();
+  if (getStorageMode() === 'mongodb') {
+    const doc = await CustomerUser.create({ name, email: normalized, phone: phone || '', passwordHash, role: 'customer' });
+    return serializeCustomer(doc.toObject());
+  }
+  const now = new Date().toISOString();
+  const customer = { id: makeId(), name, email: normalized, phone: phone || '', passwordHash, role: 'customer', createdAt: now, updatedAt: now };
+  memory.customers.push(customer);
+  return serializeCustomer(customer);
+}
+
+export async function updateCustomerProfile(id, patch) {
+  if (getStorageMode() === 'mongodb') {
+    try {
+      const doc = await CustomerUser.findByIdAndUpdate(id, { $set: patch }, { new: true, runValidators: true }).lean();
+      return doc ? serializeCustomer(doc) : null;
+    } catch {
+      return null;
+    }
+  }
+  const idx = memory.customers.findIndex((c) => c.id === id);
+  if (idx === -1) return null;
+  memory.customers[idx] = { ...memory.customers[idx], ...patch, updatedAt: new Date().toISOString() };
+  return serializeCustomer(memory.customers[idx]);
 }
 
 // --- Rooms ---
@@ -195,14 +341,33 @@ export async function updateRoom(id, patch) {
     try {
       const doc = await Room.findByIdAndUpdate(id, { $set: patch }, { new: true, runValidators: true }).lean();
       return doc ? serializeRoom(doc) : null;
-    } catch {
+    } catch (err) {
+      if (err?.code === 11000) throw err;
       return null;
     }
   }
   const idx = memory.rooms.findIndex((r) => r.id === id);
   if (idx === -1) return null;
+  if (patch.slug && memory.rooms.some((r) => r.id !== id && r.slug === patch.slug)) {
+    const dupErr = new Error('Duplicate slug');
+    dupErr.code = 11000;
+    throw dupErr;
+  }
   memory.rooms[idx] = { ...memory.rooms[idx], ...patch, updatedAt: new Date().toISOString() };
   return serializeRoom(memory.rooms[idx]);
+}
+
+export async function countActiveBookingsForRoom(roomId) {
+  if (getStorageMode() === 'mongodb') {
+    try {
+      return await Booking.countDocuments({ roomId, status: { $in: ['pending', 'confirmed'] } });
+    } catch {
+      return 0;
+    }
+  }
+  return memory.bookings.filter(
+    (b) => b.roomId === roomId && (b.status === 'pending' || b.status === 'confirmed')
+  ).length;
 }
 
 export async function deleteRoom(id) {
@@ -224,6 +389,15 @@ export async function checkRoomAvailability(roomId, checkIn, checkOut, excludeBo
   const room = await getRoomById(roomId);
   if (!room || !room.active) {
     return { available: false, reason: 'Selected room is not currently available.', remainingUnits: 0, room: null };
+  }
+
+  if (room.availabilityStatus === 'maintenance' || room.availabilityStatus === 'unavailable') {
+    return {
+      available: false,
+      reason: `Selected room is currently marked as ${room.availabilityStatus}.`,
+      remainingUnits: 0,
+      room,
+    };
   }
 
   let activeBookings = [];
@@ -260,26 +434,61 @@ export async function checkRoomAvailability(roomId, checkIn, checkOut, excludeBo
     );
   }
 
-  if (blocks.length > 0) {
+  // Compute blocked units (null means full category blackout)
+  const fullBlock = blocks.find((bl) => bl.blockedUnits === null || bl.blockedUnits === undefined);
+  if (fullBlock) {
     return {
       available: false,
-      reason: blocks[0].reason || 'These dates are currently blocked by property management.',
+      reason: fullBlock.reason || 'These dates are currently blocked by property management.',
       remainingUnits: 0,
       room,
     };
   }
 
-  const remainingUnits = Math.max(0, room.totalUnits - activeBookings.length);
+  const blockedUnitsCount = blocks.reduce((sum, bl) => sum + Number(bl.blockedUnits || 0), 0);
+  const remainingUnits = Math.max(0, room.totalUnits - blockedUnitsCount - activeBookings.length);
   if (remainingUnits <= 0) {
     return {
       available: false,
-      reason: 'All sample units for this room category are already reserved for those dates.',
+      reason: 'All sample units for this room category are already reserved or blocked for those dates.',
       remainingUnits: 0,
       room,
     };
   }
 
   return { available: true, reason: null, remainingUnits, room };
+}
+
+export async function findConflictingBookingsForBlock(roomId, startDate, endDate) {
+  if (getStorageMode() === 'mongodb') {
+    const docs = await Booking.find({
+      roomId,
+      status: { $in: ['pending', 'confirmed'] },
+      checkIn: { $lt: endDate },
+      checkOut: { $gt: startDate },
+    })
+      .select('reference status checkIn checkOut')
+      .lean();
+    return docs.map((d) => ({
+      reference: d.reference,
+      status: d.status,
+      checkIn: formatIsoDateOnly(d.checkIn),
+      checkOut: formatIsoDateOnly(d.checkOut),
+    }));
+  }
+  return memory.bookings
+    .filter(
+      (b) =>
+        b.roomId === roomId &&
+        (b.status === 'pending' || b.status === 'confirmed') &&
+        rangesOverlap(new Date(b.checkIn), new Date(b.checkOut), startDate, endDate)
+    )
+    .map((b) => ({
+      reference: b.reference,
+      status: b.status,
+      checkIn: formatIsoDateOnly(b.checkIn),
+      checkOut: formatIsoDateOnly(b.checkOut),
+    }));
 }
 
 // --- Bookings ---
@@ -293,25 +502,99 @@ export async function listBookings() {
     .map(serializeBooking);
 }
 
-export async function createBookingRecord(data) {
+export async function getBookingById(id) {
   if (getStorageMode() === 'mongodb') {
-    const doc = await Booking.create(data);
+    try {
+      const doc = await Booking.findById(id).lean();
+      return doc ? serializeBooking(doc) : null;
+    } catch {
+      return null;
+    }
+  }
+  const found = memory.bookings.find((b) => b.id === id);
+  return found ? serializeBooking(found) : null;
+}
+
+export async function findBookingByClientRequestId(clientRequestId) {
+  if (!clientRequestId) return null;
+  if (getStorageMode() === 'mongodb') {
+    const doc = await Booking.findOne({ clientRequestId }).lean();
+    return doc ? serializeBooking(doc) : null;
+  }
+  const found = memory.bookings.find((b) => b.clientRequestId === clientRequestId);
+  return found ? serializeBooking(found) : null;
+}
+
+export async function findBookingByReferenceAndEmail(reference, email) {
+  const normRef = reference.trim().toUpperCase();
+  const normEmail = email.trim().toLowerCase();
+  if (getStorageMode() === 'mongodb') {
+    const doc = await Booking.findOne({ reference: normRef, customerEmail: normEmail }).lean();
+    return doc ? serializeBooking(doc) : null;
+  }
+  const found = memory.bookings.find(
+    (b) => b.reference.toUpperCase() === normRef && b.customerEmail.toLowerCase() === normEmail
+  );
+  return found ? serializeBooking(found) : null;
+}
+
+export async function listBookingsForCustomer(customerId, email) {
+  const normEmail = email.trim().toLowerCase();
+  if (getStorageMode() === 'mongodb') {
+    const docs = await Booking.find({
+      $or: [{ customerId }, { customerEmail: normEmail }],
+    })
+      .sort({ createdAt: -1 })
+      .lean();
+    return docs.map(serializeBooking);
+  }
+  return memory.bookings
+    .filter((b) => b.customerId === customerId || b.customerEmail.toLowerCase() === normEmail)
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .map(serializeBooking);
+}
+
+export async function createBookingRecord(data) {
+  const now = new Date();
+  const recordData = {
+    ...data,
+    statusHistory: [
+      {
+        status: data.status || 'pending',
+        note: 'Provisional reservation request submitted',
+        actor: data.customerId ? 'customer' : 'guest',
+        at: now,
+      },
+    ],
+  };
+  if (getStorageMode() === 'mongodb') {
+    const doc = await Booking.create(recordData);
     return serializeBooking(doc.toObject());
   }
-  const now = new Date().toISOString();
-  const booking = { id: makeId(), ...data, createdAt: now, updatedAt: now };
+  const booking = { id: makeId(), ...recordData, createdAt: now.toISOString(), updatedAt: now.toISOString() };
   memory.bookings.push(booking);
   return serializeBooking(booking);
 }
 
-export async function updateBookingStatus(id, status) {
+export async function updateBookingStatus(id, status, { note = '', actor = 'admin', cancelledBy = null } = {}) {
+  const now = new Date();
+  const historyEntry = {
+    status,
+    note: note || '',
+    actor,
+    at: now,
+  };
+
   if (getStorageMode() === 'mongodb') {
     try {
       const existing = await Booking.findById(id).lean();
       if (!existing) return { error: 'Booking not found.', statusCode: 404 };
 
-      // Re-validate availability when restoring a cancelled booking
-      if (existing.status === 'cancelled' && (status === 'pending' || status === 'confirmed')) {
+      // Re-validate availability when restoring a cancelled or rejected booking
+      if (
+        (existing.status === 'cancelled' || existing.status === 'rejected') &&
+        (status === 'pending' || status === 'confirmed')
+      ) {
         const check = await checkRoomAvailability(
           String(existing.roomId),
           new Date(existing.checkIn),
@@ -323,7 +606,18 @@ export async function updateBookingStatus(id, status) {
         }
       }
 
-      const updated = await Booking.findByIdAndUpdate(id, { $set: { status } }, { new: true }).lean();
+      const patch = {
+        status,
+        ...(status === 'cancelled'
+          ? { cancellationReason: note || '', cancelledBy: cancelledBy || actor, cancelledAt: now }
+          : { decisionNote: note || existing.decisionNote || '' }),
+      };
+
+      const updated = await Booking.findByIdAndUpdate(
+        id,
+        { $set: patch, $push: { statusHistory: historyEntry } },
+        { new: true }
+      ).lean();
       return { booking: serializeBooking(updated) };
     } catch {
       return { error: 'Invalid booking identifier.', statusCode: 400 };
@@ -334,7 +628,10 @@ export async function updateBookingStatus(id, status) {
   if (idx === -1) return { error: 'Booking not found.', statusCode: 404 };
 
   const existing = memory.bookings[idx];
-  if (existing.status === 'cancelled' && (status === 'pending' || status === 'confirmed')) {
+  if (
+    (existing.status === 'cancelled' || existing.status === 'rejected') &&
+    (status === 'pending' || status === 'confirmed')
+  ) {
     const check = await checkRoomAvailability(
       existing.roomId,
       new Date(existing.checkIn),
@@ -346,7 +643,15 @@ export async function updateBookingStatus(id, status) {
     }
   }
 
-  memory.bookings[idx] = { ...existing, status, updatedAt: new Date().toISOString() };
+  memory.bookings[idx] = {
+    ...existing,
+    status,
+    ...(status === 'cancelled'
+      ? { cancellationReason: note || '', cancelledBy: cancelledBy || actor, cancelledAt: now.toISOString() }
+      : { decisionNote: note || existing.decisionNote || '' }),
+    statusHistory: [...(existing.statusHistory || []), historyEntry],
+    updatedAt: now.toISOString(),
+  };
   return { booking: serializeBooking(memory.bookings[idx]) };
 }
 
@@ -419,4 +724,71 @@ export async function updateEnquiryStatus(id, status) {
   if (idx === -1) return null;
   memory.enquiries[idx] = { ...memory.enquiries[idx], status };
   return serializeEnquiry(memory.enquiries[idx]);
+}
+
+// --- Test-Mode Notification Outbox ---
+export async function queueBookingNotification(eventType, booking, options = {}) {
+  const email = buildBookingEmail(eventType, booking, options);
+  const record = {
+    eventType,
+    to: booking.customerEmail,
+    subject: email.subject,
+    bodyText: email.bodyText,
+    bodyHtml: email.bodyHtml,
+    bookingReference: booking.reference,
+    mode: email.mode,
+    status: 'queued_test',
+  };
+
+  if (getStorageMode() === 'mongodb') {
+    const doc = await NotificationLog.create(record);
+    return serializeNotification(doc.toObject());
+  }
+  const item = { id: makeId(), ...record, createdAt: new Date().toISOString() };
+  memory.notifications.push(item);
+  return serializeNotification(item);
+}
+
+export async function listNotifications(limit = 50) {
+  if (getStorageMode() === 'mongodb') {
+    const docs = await NotificationLog.find().sort({ createdAt: -1 }).limit(limit).lean();
+    return docs.map(serializeNotification);
+  }
+  return [...memory.notifications]
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, limit)
+    .map(serializeNotification);
+}
+
+// --- Admin Activity Logs (Never stores passwords/tokens/secrets) ---
+export async function logAdminAction({ admin, action, entityType, entityId = '', summary }) {
+  if (!admin) return null;
+  const entry = {
+    actorId: String(admin.sub || admin.id || 'unknown'),
+    actorEmail: String(admin.email || 'unknown'),
+    actorRole: String(admin.role || 'admin'),
+    action,
+    entityType,
+    entityId: String(entityId || ''),
+    summary: String(summary).slice(0, 300),
+  };
+
+  if (getStorageMode() === 'mongodb') {
+    const doc = await AdminActivityLog.create(entry);
+    return serializeActivity(doc.toObject());
+  }
+  const item = { id: makeId(), ...entry, createdAt: new Date().toISOString() };
+  memory.activityLogs.push(item);
+  return serializeActivity(item);
+}
+
+export async function listAdminActivityLogs(limit = 60) {
+  if (getStorageMode() === 'mongodb') {
+    const docs = await AdminActivityLog.find().sort({ createdAt: -1 }).limit(limit).lean();
+    return docs.map(serializeActivity);
+  }
+  return [...memory.activityLogs]
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, limit)
+    .map(serializeActivity);
 }

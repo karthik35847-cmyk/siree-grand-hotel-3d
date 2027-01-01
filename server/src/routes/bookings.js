@@ -3,13 +3,19 @@ import express from 'express';
 import { z } from 'zod';
 import {
   checkRoomAvailability,
+  computePricingSnapshot,
   createBookingRecord,
+  findBookingByClientRequestId,
+  findBookingByReferenceAndEmail,
   listBookings,
   listRooms,
+  logAdminAction,
+  queueBookingNotification,
   updateBookingStatus,
 } from '../utils/store.js';
-import { getTodayUtc, nightsBetween, parseIsoDateOnly } from '../utils/dates.js';
-import { requireAdmin } from '../middleware/auth.js';
+import { getTodayIst, nightsBetween, parseIsoDateOnly } from '../utils/dates.js';
+import { optionalCustomer, requireAdmin } from '../middleware/auth.js';
+import { BOOKING_STATUSES } from '../utils/validators.js';
 
 const router = express.Router();
 
@@ -47,9 +53,15 @@ const bookingRequestSchema = z.object({
     .max(40)
     .regex(/^[+0-9()\-\s]+$/, 'Phone number contains invalid characters.'),
   specialRequests: z.string().trim().max(800).optional(),
+  clientRequestId: z.string().trim().min(8).max(80).optional(),
 });
 
-// Public: check live availability for a date range across one or all rooms
+const lookupSchema = z.object({
+  reference: z.string().trim().min(4).max(40),
+  email: z.string().trim().email('Please enter the email used for booking.').max(160),
+});
+
+// Public: check live availability + server-computed price quote for a date range
 router.get('/availability', async (req, res, next) => {
   try {
     const checkIn = parseIsoDateOnly(String(req.query.checkIn || ''));
@@ -60,35 +72,40 @@ router.get('/availability', async (req, res, next) => {
     if (!checkIn || !checkOut) {
       return res.status(400).json({ error: 'Please provide valid check-in and check-out dates (YYYY-MM-DD).' });
     }
-    if (checkIn < getTodayUtc()) {
-      return res.status(400).json({ error: 'Check-in date cannot be in the past.' });
+    if (checkIn < getTodayIst()) {
+      return res.status(400).json({ error: 'Check-in date cannot be in the past (IST).' });
     }
     const nights = nightsBetween(checkIn, checkOut);
     if (nights < 1 || nights > 30) {
       return res.status(400).json({ error: 'Stay must be between 1 and 30 nights.' });
     }
 
+    const buildEntry = (room, check) => {
+      const fitsGuests = guests <= room.maxGuests;
+      const pricing = computePricingSnapshot(room, nights);
+      return {
+        roomId: room.id,
+        roomName: room.name,
+        available: check.available && fitsGuests,
+        remainingUnits: check.remainingUnits,
+        maxGuests: room.maxGuests,
+        availabilityStatus: room.availabilityStatus || 'available',
+        pricing,
+        reason: !fitsGuests
+          ? `Maximum capacity for this sample category is ${room.maxGuests} guests.`
+          : check.reason,
+      };
+    };
+
     if (roomId) {
       const check = await checkRoomAvailability(roomId, checkIn, checkOut);
       if (!check.room) return res.status(404).json({ error: 'Room not found.' });
-      const fitsGuests = guests <= check.room.maxGuests;
       return res.json({
         checkIn: req.query.checkIn,
         checkOut: req.query.checkOut,
         nights,
         guests,
-        results: [
-          {
-            roomId: check.room.id,
-            roomName: check.room.name,
-            available: check.available && fitsGuests,
-            remainingUnits: check.remainingUnits,
-            maxGuests: check.room.maxGuests,
-            reason: !fitsGuests
-              ? `Maximum capacity for this sample category is ${check.room.maxGuests} guests.`
-              : check.reason,
-          },
-        ],
+        results: [buildEntry(check.room, check)],
       });
     }
 
@@ -96,17 +113,7 @@ router.get('/availability', async (req, res, next) => {
     const results = await Promise.all(
       rooms.map(async (room) => {
         const check = await checkRoomAvailability(room.id, checkIn, checkOut);
-        const fitsGuests = guests <= room.maxGuests;
-        return {
-          roomId: room.id,
-          roomName: room.name,
-          available: check.available && fitsGuests,
-          remainingUnits: check.remainingUnits,
-          maxGuests: room.maxGuests,
-          reason: !fitsGuests
-            ? `Maximum capacity for this sample category is ${room.maxGuests} guests.`
-            : check.reason,
-        };
+        return buildEntry(room, check);
       })
     );
 
@@ -122,12 +129,37 @@ router.get('/availability', async (req, res, next) => {
   }
 });
 
-// Public: create provisional booking request with atomic overlap protection
-router.post('/', async (req, res, next) => {
+// Public (privacy-safe): guest lookup requires BOTH reference AND matching email
+router.post('/lookup', async (req, res, next) => {
+  try {
+    const parsed = lookupSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Provide booking reference and email.' });
+    }
+    const booking = await findBookingByReferenceAndEmail(parsed.data.reference, parsed.data.email);
+    if (!booking) {
+      return res.status(404).json({ error: 'No booking found matching that reference and email.' });
+    }
+    return res.json({ booking });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// Public (optional customer JWT): create provisional booking request with server-side pricing & overlap guard
+router.post('/', optionalCustomer, async (req, res, next) => {
   try {
     const parsed = bookingRequestSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid booking details.' });
+    }
+
+    // Prevent accidental double-click duplicates if client sends clientRequestId
+    if (parsed.data.clientRequestId) {
+      const existingReq = await findBookingByClientRequestId(parsed.data.clientRequestId);
+      if (existingReq) {
+        return res.status(200).json({ booking: existingReq, deduplicated: true });
+      }
     }
 
     const checkIn = parseIsoDateOnly(parsed.data.checkIn);
@@ -135,8 +167,8 @@ router.post('/', async (req, res, next) => {
     if (!checkIn || !checkOut) {
       return res.status(400).json({ error: 'Invalid date format. Use YYYY-MM-DD.' });
     }
-    if (checkIn < getTodayUtc()) {
-      return res.status(400).json({ error: 'Check-in date cannot be in the past.' });
+    if (checkIn < getTodayIst()) {
+      return res.status(400).json({ error: 'Check-in date cannot be in the past (IST).' });
     }
 
     const nights = nightsBetween(checkIn, checkOut);
@@ -162,11 +194,16 @@ router.post('/', async (req, res, next) => {
         };
       }
 
+      // Compute pricing strictly on the server (never trust any client amount)
+      const pricing = computePricingSnapshot(check.room, nights);
+
       const refCode = `SGH-${new Date().getUTCFullYear()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
       const booking = await createBookingRecord({
         reference: refCode,
+        clientRequestId: parsed.data.clientRequestId || null,
         roomId: check.room.id,
         roomName: check.room.name,
+        customerId: req.customer ? req.customer.sub : null,
         checkIn,
         checkOut,
         nights,
@@ -175,17 +212,22 @@ router.post('/', async (req, res, next) => {
         customerEmail: parsed.data.customerEmail,
         customerPhone: parsed.data.customerPhone,
         specialRequests: parsed.data.specialRequests || '',
+        ...pricing,
         status: 'pending',
         isProvisionalRequest: true,
       });
 
-      return { statusCode: 201, booking };
+      const notification = await queueBookingNotification('booking_created', booking);
+      return { statusCode: 201, booking, notification };
     });
 
     if (outcome.error) {
       return res.status(outcome.statusCode).json({ error: outcome.error });
     }
-    return res.status(201).json({ booking: outcome.booking });
+    return res.status(201).json({
+      booking: outcome.booking,
+      notificationMode: outcome.notification?.mode || 'test',
+    });
   } catch (err) {
     return next(err);
   }
@@ -201,18 +243,41 @@ router.get('/', requireAdmin, async (_req, res, next) => {
   }
 });
 
-// Admin: update booking status
+// Admin: update booking status (pending | confirmed | rejected | cancelled) with optional note
 router.patch('/:id/status', requireAdmin, async (req, res, next) => {
   try {
-    const statusSchema = z.object({ status: z.enum(['pending', 'confirmed', 'cancelled']) });
+    const statusSchema = z.object({
+      status: z.enum(BOOKING_STATUSES),
+      note: z.string().trim().max(400).optional(),
+    });
     const parsed = statusSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ error: 'Invalid booking status.' });
     }
-    const result = await updateBookingStatus(req.params.id, parsed.data.status);
+    const result = await updateBookingStatus(req.params.id, parsed.data.status, {
+      note: parsed.data.note || '',
+      actor: 'admin',
+      cancelledBy: parsed.data.status === 'cancelled' ? 'admin' : null,
+    });
     if (result.error) {
       return res.status(result.statusCode || 400).json({ error: result.error });
     }
+
+    const eventType =
+      parsed.data.status === 'cancelled' ? 'booking_cancelled' : 'booking_status_changed';
+    await queueBookingNotification(eventType, result.booking, {
+      note: parsed.data.note || '',
+      actor: 'property admin',
+    });
+
+    await logAdminAction({
+      admin: req.admin,
+      action: `booking.${parsed.data.status}`,
+      entityType: 'booking',
+      entityId: result.booking.id,
+      summary: `Set ${result.booking.reference} to ${parsed.data.status}`,
+    });
+
     return res.json({ booking: result.booking });
   } catch (err) {
     return next(err);

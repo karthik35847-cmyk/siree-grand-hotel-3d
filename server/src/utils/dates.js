@@ -1,3 +1,9 @@
+// Date helpers normalized to UTC midnight calendar dates (YYYY-MM-DD),
+// while resolving "today" in India Standard Time (Asia/Kolkata, UTC+05:30)
+// for Tirupati guests.
+
+export const HOTEL_TIME_ZONE = 'Asia/Kolkata';
+
 export function parseIsoDateOnly(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return null;
@@ -19,10 +25,20 @@ export function formatIsoDateOnly(date) {
   return d.toISOString().slice(0, 10);
 }
 
-export function getTodayUtc() {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0));
+/** Returns today's calendar date in Asia/Kolkata (IST) as a UTC-midnight Date object. */
+export function getTodayIst() {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: HOTEL_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  const iso = formatter.format(new Date()); // YYYY-MM-DD
+  return parseIsoDateOnly(iso);
 }
+
+// Keep alias exported for backwards compatibility with any existing imports
+export const getTodayUtc = getTodayIst;
 
 export function nightsBetween(checkIn, checkOut) {
   const ms = checkOut.getTime() - checkIn.getTime();

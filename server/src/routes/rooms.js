@@ -6,8 +6,11 @@ import {
   createRoom,
   updateRoom,
   deleteRoom,
+  countActiveBookingsForRoom,
+  logAdminAction,
 } from '../utils/store.js';
-import { requireAdmin } from '../middleware/auth.js';
+import { requireAdmin, requireRole } from '../middleware/auth.js';
+import { ROOM_AVAILABILITY_STATUSES, safeImageUrlSchema } from '../utils/validators.js';
 
 const router = express.Router();
 
@@ -30,9 +33,11 @@ const roomInputSchema = z.object({
   currency: z.string().trim().max(8).optional(),
   bedLabel: z.string().trim().max(80).optional(),
   areaLabel: z.string().trim().max(80).optional(),
-  imageUrl: z.string().trim().max(300).optional(),
-  gallery: z.array(z.string().trim().max(300)).max(10).optional(),
-  details: z.array(z.string().trim().max(160)).max(12).optional(),
+  imageUrl: safeImageUrlSchema.optional(),
+  gallery: z.array(safeImageUrlSchema).max(10).optional(),
+  amenities: z.array(z.string().trim().min(1).max(80)).max(24).optional(),
+  details: z.array(z.string().trim().min(1).max(160)).max(12).optional(),
+  availabilityStatus: z.enum(ROOM_AVAILABILITY_STATUSES).optional(),
   isProvisional: z.boolean().optional(),
   active: z.boolean().optional(),
   sortOrder: z.coerce.number().int().min(0).max(999).optional(),
@@ -69,7 +74,7 @@ router.get('/:id', async (req, res, next) => {
 });
 
 // Admin: create room
-router.post('/', requireAdmin, async (req, res, next) => {
+router.post('/', requireAdmin, requireRole(['admin', 'owner', 'manager']), async (req, res, next) => {
   try {
     const parsed = roomInputSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -93,11 +98,22 @@ router.post('/', requireAdmin, async (req, res, next) => {
       areaLabel: parsed.data.areaLabel || 'Size pending confirmation',
       imageUrl: parsed.data.imageUrl || '/images/grand-suite.jpg',
       gallery: parsed.data.gallery?.length ? parsed.data.gallery : ['/images/grand-suite.jpg'],
+      amenities: parsed.data.amenities || [],
       details: parsed.data.details?.length ? parsed.data.details : ['Details pending owner confirmation'],
-      isProvisional: parsed.data.isProvisional ?? true,
+      availabilityStatus: parsed.data.availabilityStatus || 'available',
+      isProvisional: parsed.data.isProvisional ?? parsed.data.pricePerNight == null,
       active: parsed.data.active ?? true,
       sortOrder: parsed.data.sortOrder ?? 10,
     });
+
+    await logAdminAction({
+      admin: req.admin,
+      action: 'room.created',
+      entityType: 'room',
+      entityId: room.id,
+      summary: `Created room "${room.name}" (${room.category})`,
+    });
+
     return res.status(201).json({ room });
   } catch (err) {
     if (err?.code === 11000) {
@@ -108,7 +124,7 @@ router.post('/', requireAdmin, async (req, res, next) => {
 });
 
 // Admin: update room
-router.patch('/:id', requireAdmin, async (req, res, next) => {
+router.patch('/:id', requireAdmin, requireRole(['admin', 'owner', 'manager']), async (req, res, next) => {
   try {
     const partialSchema = roomInputSchema.partial();
     const parsed = partialSchema.safeParse(req.body);
@@ -117,17 +133,48 @@ router.patch('/:id', requireAdmin, async (req, res, next) => {
     }
     const updated = await updateRoom(req.params.id, parsed.data);
     if (!updated) return res.status(404).json({ error: 'Room not found.' });
+
+    await logAdminAction({
+      admin: req.admin,
+      action: 'room.updated',
+      entityType: 'room',
+      entityId: updated.id,
+      summary: `Updated room "${updated.name}"`,
+    });
+
     return res.json({ room: updated });
   } catch (err) {
+    if (err?.code === 11000) {
+      return res.status(409).json({ error: 'Another room already uses that slug.' });
+    }
     return next(err);
   }
 });
 
-// Admin: delete room
-router.delete('/:id', requireAdmin, async (req, res, next) => {
+// Admin: delete room (blocked safely with 409 if active bookings exist)
+router.delete('/:id', requireAdmin, requireRole(['admin', 'owner']), async (req, res, next) => {
   try {
-    const deleted = await deleteRoom(req.params.id);
+    const room = await getRoomById(req.params.id);
+    if (!room) return res.status(404).json({ error: 'Room not found.' });
+
+    const activeCount = await countActiveBookingsForRoom(room.id);
+    if (activeCount > 0) {
+      return res.status(409).json({
+        error: `Cannot delete "${room.name}" while ${activeCount} active (pending/confirmed) reservation(s) exist. Cancel or reject those reservations first, or hide the room instead.`,
+      });
+    }
+
+    const deleted = await deleteRoom(room.id);
     if (!deleted) return res.status(404).json({ error: 'Room not found.' });
+
+    await logAdminAction({
+      admin: req.admin,
+      action: 'room.deleted',
+      entityType: 'room',
+      entityId: room.id,
+      summary: `Deleted room "${room.name}"`,
+    });
+
     return res.json({ ok: true });
   } catch (err) {
     return next(err);
