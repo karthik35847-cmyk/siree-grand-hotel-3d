@@ -1,0 +1,15 @@
+{
+  "name": "siree-grand-hotel-3d",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Siree Grand Hotel — cinematic 3D luxury hotel website (Mangalam, Tirupati 517501). Provisional listing pending owner verification.",
+  "scripts": {
+    "install:all": "npm --prefix client install && npm --prefix server install",
+    "dev:client": "npm --prefix client run dev",
+    "dev:server": "npm --prefix server run dev",
+    "lint": "npm --prefix client run lint",
+    "typecheck": "npm --prefix client run typecheck",
+    "build": "npm --prefix client run build",
+    "start": "NODE_ENV=production SERVE_CLIENT=true npm --prefix server start"
+  }
+}

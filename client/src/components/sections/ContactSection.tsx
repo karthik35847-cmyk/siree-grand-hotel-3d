@@ -109,6 +109,7 @@ export function ContactSection() {
                         id="contact-name"
                         required
                         type="text"
+                        autoComplete="name"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder="Your name"
@@ -123,6 +124,7 @@ export function ContactSection() {
                         id="contact-email"
                         required
                         type="email"
+                        autoComplete="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="name@example.com"
@@ -139,6 +141,7 @@ export function ContactSection() {
                       <input
                         id="contact-phone"
                         type="tel"
+                        autoComplete="tel"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         placeholder="+91 ..."

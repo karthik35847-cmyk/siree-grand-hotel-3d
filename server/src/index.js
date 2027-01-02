@@ -1,7 +1,11 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
+import mongoose from 'mongoose';
 import { env } from './config/env.js';
 import { connectDatabase, getStorageMode } from './config/db.js';
 import { initializeData } from './utils/store.js';
@@ -13,13 +17,38 @@ import enquiryRoutes from './routes/enquiries.js';
 import customerRoutes from './routes/customer.js';
 import notificationRoutes from './routes/notifications.js';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const clientDistPath = path.resolve(__dirname, '../../client/dist');
+
 const app = express();
 
 // Enable when deploying behind a reverse proxy (Cloud Run, Render, Nginx, etc.)
 // so express-rate-limit tracks real client IPs accurately.
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
-app.use(helmet());
+
+app.use(
+  helmet({
+    crossOriginEmbedderPolicy: false,
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+        connectSrc: ["'self'"],
+        frameSrc: ["'self'", 'https://www.google.com', 'https://maps.google.com'],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+        frameAncestors: ["'self'"],
+        upgradeInsecureRequests: null,
+      },
+    },
+  })
+);
 
 const allowedOrigins = env.clientOrigin.split(',').map((o) => o.trim()).filter(Boolean);
 app.use(
@@ -81,6 +110,30 @@ app.use('/api/*', (_req, res) => {
   res.status(404).json({ error: 'API endpoint not found.' });
 });
 
+// Serve built React SPA when running in production / SERVE_CLIENT=true
+const shouldServeClient =
+  (env.nodeEnv === 'production' || process.env.SERVE_CLIENT === 'true') &&
+  fs.existsSync(clientDistPath);
+
+if (shouldServeClient) {
+  app.use(
+    '/assets',
+    express.static(path.join(clientDistPath, 'assets'), {
+      maxAge: '1y',
+      immutable: true,
+    })
+  );
+  app.use(
+    express.static(clientDistPath, {
+      maxAge: '1h',
+      index: false,
+    })
+  );
+  app.get('*', (_req, res) => {
+    res.sendFile(path.join(clientDistPath, 'index.html'));
+  });
+}
+
 // Centralized safe error handler (never leaks stack traces in production)
 app.use((err, _req, res, _next) => {
   console.error('[server error]', err?.message || 'Unknown error');
@@ -92,9 +145,25 @@ app.use((err, _req, res, _next) => {
 async function start() {
   await connectDatabase();
   await initializeData();
-  app.listen(env.port, '0.0.0.0', () => {
-    console.log(`[server] Siree Grand Hotel API listening on http://localhost:${env.port} (storage: ${getStorageMode()})`);
+  const server = app.listen(env.port, '0.0.0.0', () => {
+    console.log(
+      `[server] Siree Grand Hotel API listening on http://localhost:${env.port} (storage: ${getStorageMode()}, email: ${env.emailMode}, spa: ${shouldServeClient ? 'enabled' : 'disabled'})`
+    );
   });
+
+  const shutdown = (signal) => {
+    console.log(`[server] Received ${signal}, shutting down gracefully...`);
+    server.close(async () => {
+      if (mongoose.connection.readyState === 1) {
+        await mongoose.connection.close().catch(() => {});
+      }
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 8000).unref();
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 start();

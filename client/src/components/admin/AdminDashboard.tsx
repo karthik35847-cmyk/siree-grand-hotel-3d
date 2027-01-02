@@ -14,17 +14,21 @@ import {
   Loader2,
   AlertCircle,
   RefreshCw,
+  Bell,
+  History,
 } from 'lucide-react';
 import { api, getStoredToken, setStoredToken } from '../../services/api';
 import type {
+  AdminActivityLogRecord,
   AdminProfile,
   BlockedDateRecord,
   BookingRecord,
   EnquiryRecord,
   HotelRoom,
+  NotificationLogRecord,
 } from '../../types';
 
-type Tab = 'bookings' | 'rooms' | 'availability' | 'enquiries';
+type Tab = 'bookings' | 'rooms' | 'availability' | 'enquiries' | 'emails' | 'activity';
 
 interface AdminDashboardProps {
   open: boolean;
@@ -50,6 +54,8 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [blocks, setBlocks] = useState<BlockedDateRecord[]>([]);
   const [enquiries, setEnquiries] = useState<EnquiryRecord[]>([]);
+  const [notifications, setNotifications] = useState<NotificationLogRecord[]>([]);
+  const [activityLogs, setActivityLogs] = useState<AdminActivityLogRecord[]>([]);
   const [panelError, setPanelError] = useState('');
 
   // Add room state
@@ -76,16 +82,20 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
   const refreshData = useCallback(async () => {
     setPanelError('');
     try {
-      const [r, b, bl, e] = await Promise.all([
+      const [r, b, bl, e, n, l] = await Promise.all([
         api.adminListRooms(),
         api.adminListBookings(),
         api.adminListBlocks(),
         api.adminListEnquiries(),
+        api.adminListNotifications().catch(() => ({ notifications: [] })),
+        api.adminListActivityLogs().catch(() => ({ logs: [] })),
       ]);
       setRooms(r.rooms);
       setBookings(b.bookings);
       setBlocks(bl.blocks);
       setEnquiries(e.enquiries);
+      setNotifications(n.notifications);
+      setActivityLogs(l.logs);
       setBlockRoomId((prev) => prev || r.rooms[0]?.id || '');
     } catch (err) {
       setPanelError(err instanceof Error ? err.message : 'Unable to load admin records.');
@@ -94,11 +104,16 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
 
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [open, onClose]);
 
   useEffect(() => {
@@ -438,8 +453,10 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
                   [
                     { id: 'bookings', label: `Bookings (${bookings.length})`, icon: CalendarCheck },
                     { id: 'rooms', label: `Rooms (${rooms.length})`, icon: BedDouble },
-                    { id: 'availability', label: `Blocked Dates (${blocks.length})`, icon: CalendarOff },
+                    { id: 'availability', label: `Blocked (${blocks.length})`, icon: CalendarOff },
                     { id: 'enquiries', label: `Enquiries (${enquiries.length})`, icon: Mail },
+                    { id: 'emails', label: `Test Emails (${notifications.length})`, icon: Bell },
+                    { id: 'activity', label: `Activity (${activityLogs.length})`, icon: History },
                   ] as const
                 ).map((item) => {
                   const Icon = item.icon;
@@ -449,7 +466,7 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
                       key={item.id}
                       type="button"
                       onClick={() => setTab(item.id)}
-                      className={`inline-flex items-center gap-2 border px-4 py-2 text-[11px] uppercase tracking-[0.18em] transition-colors cursor-pointer ${
+                      className={`inline-flex items-center gap-2 border px-3.5 py-2 text-[11px] uppercase tracking-[0.16em] transition-colors cursor-pointer ${
                         active
                           ? 'border-[#C9A96E] bg-[#C9A96E] text-[#121110]'
                           : 'border-[#F3EDE2]/15 text-[#DFD6C7] hover:border-[#C9A96E]/50'
@@ -477,18 +494,21 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
                   ) : (
                     bookings.map((b) => (
                       <div key={b.id} className="flex flex-col justify-between gap-4 border border-[#F3EDE2]/12 bg-[#121110] p-4 sm:flex-row sm:items-center">
-                        <div className="text-xs">
-                          <p className="font-medium text-[#E2C997]">{b.reference} · {b.roomName}</p>
-                          <p className="mt-1 text-[#F3EDE2]">{b.customerName} ({b.customerEmail} · {b.customerPhone})</p>
+                        <div className="min-w-0 text-xs">
+                          <p className="break-words font-medium text-[#E2C997]">{b.reference} · {b.roomName}</p>
+                          <p className="mt-1 break-words text-[#F3EDE2]">{b.customerName} ({b.customerEmail} · {b.customerPhone})</p>
                           <p className="mt-1 text-[#A49A8C]">
-                            {b.checkIn} → {b.checkOut} ({b.nights} night{b.nights > 1 ? 's' : ''}, {b.guests} guest{b.guests > 1 ? 's' : ''})
+                            {b.checkIn} → {b.checkOut} ({b.nights} night{b.nights > 1 ? 's' : ''}, {b.guests} guest{b.guests > 1 ? 's' : ''}) ·{' '}
+                            {b.pricingStatus === 'quoted' && typeof b.totalAmount === 'number'
+                              ? `${b.currency || 'INR'} ${b.totalAmount.toLocaleString('en-IN')}`
+                              : 'Tariff pending'}
                           </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                           <span className={`px-2.5 py-1 text-[10px] uppercase tracking-[0.16em] ${
                             b.status === 'confirmed'
                               ? 'bg-emerald-950 text-emerald-300'
-                              : b.status === 'cancelled'
+                              : b.status === 'cancelled' || b.status === 'rejected'
                               ? 'bg-red-950 text-red-300'
                               : 'bg-amber-950 text-amber-200'
                           }`}>
@@ -501,6 +521,15 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
                               className="border border-emerald-400/40 px-2.5 py-1 text-[10px] uppercase tracking-[0.14em] text-emerald-200 hover:bg-emerald-900/50 cursor-pointer"
                             >
                               Confirm
+                            </button>
+                          )}
+                          {b.status !== 'rejected' && b.status !== 'cancelled' && (
+                            <button
+                              type="button"
+                              onClick={() => handleBookingStatus(b.id, 'rejected')}
+                              className="border border-amber-400/40 px-2.5 py-1 text-[10px] uppercase tracking-[0.14em] text-amber-200 hover:bg-amber-900/50 cursor-pointer"
+                            >
+                              Reject
                             </button>
                           )}
                           {b.status !== 'cancelled' && (
@@ -696,6 +725,52 @@ export function AdminDashboard({ open, onClose, onRoomsChanged }: AdminDashboard
                         </div>
                         <p className="mt-1 text-[#A49A8C]">{enq.email} {enq.phone ? `· ${enq.phone}` : ''}</p>
                         <p className="mt-2.5 leading-6 text-[#DFD6C7]">{enq.message}</p>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+
+              {/* Test-Mode Email Outbox Tab */}
+              {tab === 'emails' && (
+                <div className="mt-6 space-y-3">
+                  <p className="text-[11px] text-[#A49A8C]">
+                    Test email mode only — no external emails are sent until an owner-approved provider is configured.
+                  </p>
+                  {notifications.length === 0 ? (
+                    <p className="py-10 text-center text-xs text-[#A49A8C]">No queued test emails yet.</p>
+                  ) : (
+                    notifications.map((n) => (
+                      <div key={n.id} className="border border-[#F3EDE2]/12 bg-[#121110] p-4 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="font-medium text-[#E2C997]">{n.subject}</p>
+                          <span className="bg-[#C9A96E]/15 px-2 py-0.5 text-[10px] uppercase tracking-[0.14em] text-[#E2C997]">
+                            {n.mode} · {n.status}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[#A49A8C]">To: {n.to} {n.bookingReference ? `· Ref: ${n.bookingReference}` : ''}</p>
+                        <pre className="mt-2 whitespace-pre-wrap font-sans text-[11px] leading-5 text-[#DFD6C7]/85">{n.bodyText}</pre>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+
+              {/* Admin Activity Log Tab */}
+              {tab === 'activity' && (
+                <div className="mt-6 space-y-2.5">
+                  {activityLogs.length === 0 ? (
+                    <p className="py-10 text-center text-xs text-[#A49A8C]">No admin activity recorded yet.</p>
+                  ) : (
+                    activityLogs.map((log) => (
+                      <div key={log.id} className="flex flex-col justify-between gap-1 border border-[#F3EDE2]/12 bg-[#121110] p-3.5 text-xs sm:flex-row sm:items-center">
+                        <div>
+                          <span className="font-medium text-[#E2C997]">{log.action}</span>{' '}
+                          <span className="text-[#DFD6C7]">— {log.summary}</span>
+                        </div>
+                        <span className="text-[11px] text-[#A49A8C]">
+                          {log.actorEmail} ({log.actorRole})
+                        </span>
                       </div>
                     ))
                   )}

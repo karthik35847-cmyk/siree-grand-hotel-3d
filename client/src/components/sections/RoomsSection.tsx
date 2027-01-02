@@ -60,6 +60,8 @@ export function RoomsSection({ rooms, onSelectRoomForBooking }: RoomsSectionProp
 
   useEffect(() => {
     if (!activeRoom) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setActiveRoom(null);
       if (activeImages.length > 1 && e.key === 'ArrowRight') {
@@ -70,7 +72,10 @@ export function RoomsSection({ rooms, onSelectRoomForBooking }: RoomsSectionProp
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [activeRoom, activeImages.length]);
 
   return (

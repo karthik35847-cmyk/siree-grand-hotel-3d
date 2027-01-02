@@ -20,13 +20,18 @@ export function GallerySection() {
 
   useEffect(() => {
     if (selectedIndex === null) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setSelectedIndex(null);
       if (e.key === 'ArrowRight') setSelectedIndex((i) => (i === null ? null : (i + 1) % visible.length));
       if (e.key === 'ArrowLeft') setSelectedIndex((i) => (i === null ? null : (i - 1 + visible.length) % visible.length));
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [selectedIndex, visible.length]);
 
   const activeItem = selectedIndex !== null ? visible[selectedIndex] : null;

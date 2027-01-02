@@ -1,10 +1,12 @@
 import type {
+  AdminActivityLogRecord,
   AdminProfile,
   AvailabilityResult,
   BlockedDateRecord,
   BookingRecord,
   EnquiryRecord,
   HotelRoom,
+  NotificationLogRecord,
 } from '../types';
 
 const TOKEN_KEY = 'sgh_admin_token';
@@ -47,7 +49,7 @@ async function request<T>(path: string, options: RequestInit = {}, auth = false)
 }
 
 export const api = {
-  health: () => request<{ ok: boolean; storage: string }>('/health'),
+  health: () => request<{ ok: boolean; storage: string; emailMode?: string }>('/health'),
 
   // Public rooms
   getRooms: () => request<{ rooms: HotelRoom[] }>('/rooms'),
@@ -83,7 +85,18 @@ export const api = {
     customerEmail: string;
     customerPhone: string;
     specialRequests?: string;
-  }) => request<{ booking: BookingRecord }>('/bookings', { method: 'POST', body: JSON.stringify(payload) }),
+    clientRequestId?: string;
+  }) =>
+    request<{ booking: BookingRecord; notificationMode?: string; deduplicated?: boolean }>(
+      '/bookings',
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+
+  lookupBooking: (payload: { reference: string; email: string }) =>
+    request<{ booking: BookingRecord }>('/bookings/lookup', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   // Enquiries
   submitEnquiry: (payload: {
@@ -118,16 +131,23 @@ export const api = {
 
   // Admin: Bookings
   adminListBookings: () => request<{ bookings: BookingRecord[] }>('/bookings', {}, true),
-  adminUpdateBookingStatus: (id: string, status: BookingRecord['status']) =>
+  adminUpdateBookingStatus: (id: string, status: BookingRecord['status'], note = '') =>
     request<{ booking: BookingRecord }>(
       `/bookings/${id}/status`,
-      { method: 'PATCH', body: JSON.stringify({ status }) },
+      { method: 'PATCH', body: JSON.stringify({ status, note }) },
       true
     ),
 
   // Admin: Blocked dates
   adminListBlocks: () => request<{ blocks: BlockedDateRecord[] }>('/availability-blocks', {}, true),
-  adminCreateBlock: (payload: { roomId: string; startDate: string; endDate: string; reason?: string }) =>
+  adminCreateBlock: (payload: {
+    roomId: string;
+    startDate: string;
+    endDate: string;
+    blockedUnits?: number | null;
+    reason?: string;
+    allowConflictOverride?: boolean;
+  }) =>
     request<{ block: BlockedDateRecord }>(
       '/availability-blocks',
       { method: 'POST', body: JSON.stringify(payload) },
@@ -144,4 +164,10 @@ export const api = {
       { method: 'PATCH', body: JSON.stringify({ status }) },
       true
     ),
+
+  // Admin: Test-mode Email Outbox & Activity Logs
+  adminListNotifications: () =>
+    request<{ notifications: NotificationLogRecord[] }>('/notifications', {}, true),
+  adminListActivityLogs: () =>
+    request<{ logs: AdminActivityLogRecord[] }>('/notifications/activity-logs', {}, true),
 };
