@@ -50,21 +50,52 @@ app.use(
   })
 );
 
-const allowedOrigins = env.clientOrigin.split(',').map((o) => o.trim()).filter(Boolean);
-app.use(
-  cors({
-    origin(origin, callback) {
-      if (!origin || allowedOrigins.includes(origin) || env.nodeEnv !== 'production') {
-        return callback(null, true);
-      }
-      const err = new Error('Origin not allowed by CORS');
-      err.status = 403;
-      return callback(err);
-    },
+const allowedOrigins = env.clientOrigin
+  .split(',')
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
+function isSameOriginRequest(req, normalizedOrigin) {
+  try {
+    const parsed = new URL(normalizedOrigin);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return false;
+    }
+    const rawHost = req.get('x-forwarded-host') || req.get('host') || '';
+    const requestHost = rawHost.split(',')[0].trim().toLowerCase();
+    const rawProto = req.get('x-forwarded-proto') || req.protocol || 'http';
+    const requestProto = rawProto.split(',')[0].trim().toLowerCase();
+    return (
+      Boolean(requestHost) &&
+      parsed.host.toLowerCase() === requestHost &&
+      parsed.protocol === `${requestProto}:`
+    );
+  } catch {
+    return false;
+  }
+}
+
+const apiCorsOptions = (req, callback) => {
+  const origin = req.get('origin');
+  const normalizedOrigin = origin ? origin.trim().replace(/\/+$/, '') : '';
+  const options = {
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
-  })
-);
+  };
+
+  if (
+    !normalizedOrigin ||
+    env.nodeEnv !== 'production' ||
+    allowedOrigins.includes(normalizedOrigin) ||
+    isSameOriginRequest(req, normalizedOrigin)
+  ) {
+    return callback(null, { ...options, origin: true });
+  }
+
+  const err = new Error('Origin not allowed by CORS');
+  err.status = 403;
+  return callback(err);
+};
 
 app.use(express.json({ limit: '100kb' }));
 
@@ -84,7 +115,7 @@ const authLimiter = rateLimit({
   message: { error: 'Too many authentication attempts. Please wait and try again.' },
 });
 
-app.use('/api', generalLimiter);
+app.use('/api', cors(apiCorsOptions), generalLimiter);
 
 app.get('/api/health', (_req, res) => {
   res.json({
