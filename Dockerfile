@@ -13,18 +13,16 @@ ENV SERVE_CLIENT=true
 ENV PORT=8080
 
 WORKDIR /app/server
-COPY server/package*.json ./
-RUN npm ci --omit=dev && npm cache clean --force
-COPY server/src ./src
-COPY --from=client-builder /app/client/dist /app/client/dist
+COPY --chown=node:node server/package*.json ./
+RUN npm ci --omit=dev && npm cache clean --force && chown -R node:node /app
+COPY --chown=node:node server/src ./src
+COPY --chown=node:node --from=client-builder /app/client/dist /app/client/dist
 
-# Run as unprivileged built-in node user
-RUN chown -R node:node /app
 USER node
 
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:${PORT}/api/health || exit 1
+  CMD wget -qO- "http://127.0.0.1:${PORT}/api/health" || exit 1
 
 CMD ["node", "src/index.js"]
